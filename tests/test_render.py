@@ -17,10 +17,10 @@ from core.render_engine import RenderEngine
 class TestRenderEngine(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        os.makedirs("test_fixtures", exist_ok=True)
-        cls.test_wav = "test_fixtures/test_song.wav"
-        cls.test_photo = "test_fixtures/test_photo.jpg"
-        cls.test_out = "test_fixtures/test_render_out.mp4"
+        os.makedirs("test_fixtures_render", exist_ok=True)
+        cls.test_wav = "test_fixtures_render/test_song.wav"
+        cls.test_photo = "test_fixtures_render/test_photo.jpg"
+        cls.test_out = "test_fixtures_render/test_render_out.mp4"
 
         # Generate a 2.0-second dummy tone WAV
         sr = 22050
@@ -34,8 +34,8 @@ class TestRenderEngine(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        if os.path.exists("test_fixtures"):
-            shutil.rmtree("test_fixtures", ignore_errors=True)
+        if os.path.exists("test_fixtures_render"):
+            shutil.rmtree("test_fixtures_render", ignore_errors=True)
 
     def test_lyrics_parsing(self):
         raw_text = """

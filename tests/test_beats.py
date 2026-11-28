@@ -14,8 +14,8 @@ from core.audio_analyzer import AudioAnalyzer, extract_wav_from_media, get_file_
 class TestBeatDetection(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        os.makedirs("test_fixtures", exist_ok=True)
-        cls.test_wav = "test_fixtures/test_beat.wav"
+        os.makedirs("test_fixtures_beats", exist_ok=True)
+        cls.test_wav = "test_fixtures_beats/test_beat.wav"
         
         # Generate a synthetic 3-second audio with distinct beat pulses at 120 BPM (0.5s interval)
         sr = 22050
@@ -38,8 +38,8 @@ class TestBeatDetection(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        if os.path.exists("test_fixtures"):
-            shutil.rmtree("test_fixtures", ignore_errors=True)
+        if os.path.exists("test_fixtures_beats"):
+            shutil.rmtree("test_fixtures_beats", ignore_errors=True)
 
     def test_audio_analysis_properties(self):
         analyzer = AudioAnalyzer(self.test_wav, fps=30.0, cache_enabled=False)
