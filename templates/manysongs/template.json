@@ -1,0 +1,53 @@
+{
+  "name": "manysongs",
+  "format": {
+    "width": 576,
+    "height": 790,
+    "fps": 30.0,
+    "duration": 59.0,
+    "has_audio": true
+  },
+  "preset": "code_editor_lyrics",
+  "description": "Vertical 9:16 lyric edit video featuring a dynamic out camera sway, responsive beat zooms (ambient reactivity), and stylized typography with glowing accents.",
+  "palette": [
+    "#141414",
+    "#303030",
+    "#77787B",
+    "#525356",
+    "#AFB2B8"
+  ],
+  "scenes": [
+    {
+      "start": 0.0,
+      "end": 59.0,
+      "avg_brightness": 0.18,
+      "type": "scene_1"
+    }
+  ],
+  "camera_motion": {
+    "zoom_trend": "out",
+    "pan_x": -0.267,
+    "pan_y": 0.087,
+    "radial_divergence": -0.276
+  },
+  "beat_reactions": {
+    "correlation": -0.361,
+    "visual_reactivity": "ambient"
+  },
+  "settings": {
+    "zoom_strength": 1.1,
+    "tilt_strength": 6.0,
+    "glow_intensity": 1.25,
+    "glitch_intensity": 0.8,
+    "font_size": 42
+  },
+  "fields": {
+    "SONG_TITLE": "Car's Outside",
+    "ARTIST": "James Arthur",
+    "EDITOR": "@nythnogirlfreind",
+    "SEARCH_TEXT": "Car's Outside",
+    "HASHTAGS": "#music #fyp #lyrics #aesthetic",
+    "LIKES": "482.5K",
+    "WATERMARK": "tiktok/@nythnogirlfreind"
+  }
+}

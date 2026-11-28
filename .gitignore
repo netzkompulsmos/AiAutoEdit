@@ -28,3 +28,8 @@ templates/test_analysis_verification/
 *.mov
 sample_assets/output_e2e.mp4
 sample_assets/preview_e2e.mp4
+
+# Verification outputs & temporary test files
+**/verification/
+test_speech_transcript.json
+

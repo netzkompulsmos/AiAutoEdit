@@ -1,0 +1,149 @@
+{
+  "version": "2.0",
+  "name": "code_editor_lyrics",
+  "description": "Starry dark IDE background with syntax comments, typing caret, and spectrum status bar.",
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30.0,
+    "duration_rule": "match_song"
+  },
+  "palette": {
+    "dominant": [
+      "#0B0E17",
+      "#00F0FF",
+      "#61AFEF",
+      "#21252B",
+      "#5C6370"
+    ],
+    "accent": "#00F0FF",
+    "background": "#0B0E17",
+    "text": "#E5C07B",
+    "secondary_text": "#5C6370"
+  },
+  "fields": {
+    "SONG_TITLE": {
+      "type": "text",
+      "label": "Song Title",
+      "default": "Cyber Pulse",
+      "description": "Track title"
+    },
+    "ARTIST": {
+      "type": "text",
+      "label": "Artist Name",
+      "default": "Zero Day",
+      "description": "Artist name"
+    },
+    "EDITOR": {
+      "type": "text",
+      "label": "Editor",
+      "default": "@developer_vibes",
+      "description": "Editor handle"
+    }
+  },
+  "camera": {
+    "zoom_trend": "in",
+    "zoom_amount": 1.12,
+    "tilt_strength": 4.0,
+    "pan_x": 0.0,
+    "pan_y": 0.0
+  },
+  "timeline": [
+    {
+      "name": "ide_scene",
+      "start_pct": 0.0,
+      "end_pct": 1.0,
+      "layers": [
+        {
+          "id": "starry_bg",
+          "type": "background",
+          "style": {
+            "kind": "procedural_starry"
+          }
+        },
+        {
+          "id": "ide_window",
+          "type": "ui_block",
+          "style": {
+            "corner_radius": 20,
+            "opacity": 0.16
+          },
+          "reactions": {
+            "beat": {
+              "scale": 0.015,
+              "glow": 0.35
+            }
+          },
+          "x_pct": 0.5,
+          "y_pct": 0.48,
+          "w_pct": 0.9,
+          "h_pct": 0.7
+        },
+        {
+          "id": "tab_header",
+          "type": "text",
+          "text": "# // {ARTIST} - {SONG_TITLE}.py",
+          "style": {
+            "font_size": 28,
+            "color": "#5C6370",
+            "mono": true,
+            "align": "center"
+          },
+          "x_pct": 0.5,
+          "y_pct": 0.2
+        },
+        {
+          "id": "code_title",
+          "type": "text",
+          "text": "const track = \"{SONG_TITLE}\";",
+          "style": {
+            "font_size": 36,
+            "color": "#61AFEF",
+            "mono": true,
+            "align": "center",
+            "bold": true
+          },
+          "x_pct": 0.5,
+          "y_pct": 0.32
+        },
+        {
+          "id": "code_artist",
+          "type": "text",
+          "text": "const artist = \"{ARTIST}\";",
+          "style": {
+            "font_size": 32,
+            "color": "#98C379",
+            "mono": true,
+            "align": "center"
+          },
+          "x_pct": 0.5,
+          "y_pct": 0.38
+        },
+        {
+          "id": "lyrics_line",
+          "type": "lyrics",
+          "style": {
+            "font_size": 44,
+            "color": "#E5C07B"
+          },
+          "x_pct": 0.5,
+          "y_pct": 0.54,
+          "w_pct": 0.86,
+          "h_pct": 0.12
+        },
+        {
+          "id": "ide_waveform",
+          "type": "waveform",
+          "style": {
+            "bars": 40,
+            "mirrored": false
+          },
+          "x_pct": 0.5,
+          "y_pct": 0.74,
+          "w_pct": 0.8,
+          "h_pct": 0.04
+        }
+      ]
+    }
+  ]
+}

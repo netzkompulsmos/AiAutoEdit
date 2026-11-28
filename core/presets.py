@@ -461,7 +461,8 @@ class SearchToPlayerLyricsPreset(BasePreset):
 PRESETS = {
     "code_editor_lyrics": CodeEditorLyricsPreset,
     "spotify_card_bw": SpotifyCardBWPreset,
-    "search_to_player_lyrics": SearchToPlayerLyricsPreset
+    "search_to_player_lyrics": SearchToPlayerLyricsPreset,
+    "search_results_lyrics": SearchToPlayerLyricsPreset
 }
 
 

@@ -1,171 +1,165 @@
-# 🎬 Video Template Cloner
+# 🎬 Video Template Cloner (v2.0)
 
-A lightweight, local tool that analyzes reference TikTok / Reels lyric edit videos, extracts reusable beat-synced templates, and renders new music edit videos with dynamic effects, camera sway, audio waveforms, and typography.
+A lightweight, local tool that analyzes reference TikTok / Reels lyric edit videos, extracts reusable declarative templates, and renders new music edit videos with dynamic motion graphics, camera sway, audio waveforms, and automatically transcribed lyrics.
+
+The **saved template is the single source of truth** (`templates/<name>/template.json`). The renderer reads only this declarative spec (plus assets and the user's files), removing hardcoded presets from the render path.
 
 ---
 
 ## ⚡ Features
 
-- **Video & Scene Analysis**:
-  - `ffprobe` metadata extraction (resolution, fps, duration, audio presence).
-  - Scene cut detection via HSV histogram comparison (`cv2.compareHist`).
-  - Contact sheet frame extraction (~2 FPS) for manual or AI visual inspection.
-  - Dominant color palette extraction via k-means clustering.
-  - Camera motion estimation (pan, tilt, zoom in/out) via Farneback optical flow.
-  - Audio loudness envelope and beat drop correlation.
-  - *Optional AI Vision*: Generates layout and styling descriptions with Gemini or Anthropic if an API key is present in `.env`.
+- **Single Source of Truth (Declarative Template Spec v2.0)**:
+  - Templates are stored in self-contained folders (`templates/<name>/`):
+    - `template.json`: Declarative JSON specification (canvas, palette, fields, camera, and layered timeline scenes).
+    - `thumbnail.jpg`: Best representative preview frame.
+    - `reference_frames/`: Extracted contact sheet and keyframes (~2 FPS).
+    - `assets/`: Extracted crops, fonts, and backgrounds.
+  - Layer-based compositing (drawn bottom to top): `background`, `image`, `text`, `shape`, `progress_bar`, `waveform`, `ui_block`, `lyrics`, and `effects`.
+  - Layer animation tracks with keyframes and easing curves (`easeOutCubic`, `easeInOutCubic`, `easeOutBack`).
+  - Audio reactivity: beat scale punches, loudness bloom, and 3D camera sway.
 
-- **Modular Effect Building Blocks (Pillow + OpenCV)**:
-  1. `beat_zoom`: Punch zoom on strong beats with exponential decay easing.
-  2. `camera_sway`: Smooth 3D-like perspective tilt (±6°) via `cv2.warpPerspective`.
-  3. `glow_pulse`: Audio loudness-reactive bloom and highlight glow.
-  4. `rgb_split_glitch`: Chromatic aberration offset on drops and lyric changes.
-  5. `film_grain & vignette`: Procedural noise overlay and radial edge darkening.
-  6. `typing_text`: Typewriter text pop-in with blinking cursor caret.
-  7. `lyric_lines`: Centered active lyric line with faded ghost copy of the previous line.
-  8. `player_card`: Floating music player card with album art, title, artist, live progress bar, timestamps (`0:15 / -2:45`), and reactive waveform.
-  9. `search_screen_intro`: TikTok/Spotify search page intro zooming into the player scene.
-  10. `photo_background`: Blurred, darkened, vignetted background with Ken Burns motion.
+- **Automated Video Analysis & Draft Template Extraction (`core/analyze.py`)**:
+  - `ffprobe` stream metadata extraction (width, height, fps, duration).
+  - Scene cut detection via HSV histogram differences.
+  - Dominant color palette and vibrant accent extraction via k-means clustering.
+  - Optical flow camera motion tracking (zoom in/out trend, pan x/y).
+  - **OCR Text Detection (`easyocr`)**: Detects bounding boxes, typography sizes, and separates constant text (titles, artists, watermarks) from changing text regions (lyrics).
+  - Card & album cover region detection via contour analysis.
+  - Assembles a fully valid `template.json` draft automatically.
 
-- **3 Ready Built-in Presets**:
-  - `code_editor_lyrics`: Vertical 9:16 (1080x1920), starry background, neon syntax-comment lyrics, editor status bar.
-  - `spotify_card_bw`: Landscape 16:9 (1920x1080), monochrome black-hole aesthetic, 3D floating player card, audio waveform.
-  - `search_to_player_lyrics`: Portrait 4:5 (1080x1350) or 9:16, search UI intro zooming into player with serif uppercase lyrics.
+- **Round-Trip Fidelity Verification & Auto-Fix Loop (`core/verify.py`)**:
+  - Evaluates similarity between the reference video and template render at 10 sample times.
+  - Computes **SSIM (Structural Similarity)**, **HSV Color Histogram Correlation**, and **Edge/Text Layout Correlation**.
+  - Highlights scenes under 0.60 similarity.
+  - Generates labeled side-by-side comparison images in `templates/<name>/verification/`.
+  - **Auto-Fix Loop**: Explores numeric parameter adjustments (positions, dimensions, blur) up to 3 rounds to optimize fidelity score.
 
-- **Direct Stream Rendering**:
-  - Renders frame-by-frame and streams raw BGR frames directly to `ffmpeg`'s stdin pipe.
-  - Low memory footprint: never stores whole videos in RAM.
-  - Fast 5-second low-resolution preview mode.
-  - Audio feature caching in `.cache_audio/` keyed by file hash.
+- **Template Lifecycle Management (`core/template_manager.py`)**:
+  - List templates with metadata (name, thumbnail, size, duration, date).
+  - Rename, duplicate, and delete templates.
+  - Export template folders as `.zip` archives.
+  - Import `.zip` template archives directly in CLI or UI.
+
+- **Automatic Local Lyrics Transcription (`core/lyrics_processor.py`)**:
+  - Local `faster-whisper` (`tiny`, `base`, `small`, `medium`) with word-level timestamps and VAD filtering.
+  - Optional Demucs AI vocal stem isolation.
+  - Intelligent 3–8 word display grouping and hallucination suppression.
+  - Disk caching at `.cache_audio/<hash>.lyrics.json`.
 
 ---
 
 ## 🛠️ Installation
 
-### Prerequisites
-- **Python 3.11+**
+### 1. Prerequisites
+- **Python 3.11+** (Python 3.12 recommended)
 - **FFmpeg & FFprobe** on system `PATH`
-  - **Windows**: Install via `winget install Gyan.FFmpeg` or download from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) and add to PATH.
-  - **macOS**: Install via `brew install ffmpeg`.
+  - **Windows**: Install via `winget install Gyan.FFmpeg`
+  - **macOS**: `brew install ffmpeg`
+  - **Linux**: `sudo apt install ffmpeg`
 
-### Setup
+### 2. Setup Virtual Environment
 
 ```bash
-# Clone or navigate to the project directory
-cd "c:\ai autoedit"
+git clone https://github.com/your-username/AiAutoEdit.git
+cd AiAutoEdit
 
-# Create a virtual environment (optional but recommended)
-python -m venv venv
+python -m venv .venv
 
-# Activate virtual environment
 # Windows:
-.\venv\Scripts\activate
+.\.venv\Scripts\activate
 # macOS / Linux:
-source venv/bin/activate
+source .venv/bin/activate
 
-# Install dependencies
 pip install -r requirements.txt
+pip install faster-whisper easyocr
+pip install demucs torch torchvision torchaudio  # Optional for vocal stem isolation
 ```
-
-### Optional API Keys (.env)
-
-If you wish to enable AI Vision descriptions:
-```bash
-cp .env.example .env
-```
-Open `.env` and set `GEMINI_API_KEY=your_key` or `ANTHROPIC_API_KEY=your_key`.
 
 ---
 
 ## 💻 CLI Usage
 
 ### 1. Analyze a Reference Video
-Analyzes `reference.mp4`, generates contact sheet frames, detects scene changes, dominant palette, and saves `templates/<name>/template.json`:
+Upload a reference video to extract contact sheet frames, OCR text regions, and generate a draft `template.json`:
 
 ```bash
 python cli.py analyze reference.mp4 --name my_template
 ```
 
-Optional: specify a preset override:
+### 2. Verify Fidelity (Round-Trip Test & Auto-Fix)
+Compare rendered template frames against the reference video using SSIM and color histogram correlation:
+
 ```bash
-python cli.py analyze reference.mp4 --name my_template --preset code_editor_lyrics
+python cli.py verify --template my_template
 ```
 
-### 2. Render a New Edit Video
-Renders a video with a new song, background photo, lyrics, and custom text placeholders:
+Enable the automatic numeric search auto-fix loop:
+```bash
+python cli.py verify --template my_template --auto-fix --rounds 3
+```
+
+### 3. Render a New Video Using Saved Template
+Render a new video with your template, song, photo, and automatically transcribed lyrics:
 
 ```bash
 python cli.py render \
   --template my_template \
-  --song new_song.mp3 \
+  --song new.mp3 \
   --photo cover.jpg \
-  --out final_edit.mp4 \
-  --set SONG_TITLE="Midnight Echoes" ARTIST="Neon Horizon" EDITOR="@aesthetic_vibes"
+  --out final.mp4 \
+  --auto-lyrics \
+  --set SONG_TITLE="Midnight City" ARTIST="M83" EDITOR="@aesthetic"
 ```
 
 To render a **fast 5-second preview**:
 ```bash
-python cli.py render --template my_template --song new_song.mp3 --preview --out preview.mp4
+python cli.py render --template my_template --song new.mp3 --photo cover.jpg --preview --out preview.mp4 --auto-lyrics
 ```
 
-With an external lyrics file:
+### 4. Template Lifecycle Management
+List, export, import, duplicate, or delete templates:
+
 ```bash
-python cli.py render --template my_template --song new_song.mp3 --lyrics lyrics.txt --out final_edit.mp4
+# List all templates with dimensions, size, and scene counts
+python cli.py templates list
+
+# Export template to portable ZIP
+python cli.py templates export my_template --out my_template.zip
+
+# Import template from ZIP archive
+python cli.py templates import my_template.zip
+
+# Duplicate template
+python cli.py templates duplicate my_template --new-name my_template_v2
+
+# Delete template
+python cli.py templates delete my_template -y
+```
+
+### 5. Transcribe Audio to Lyrics JSON
+```bash
+python cli.py transcribe song.mp3 --out lyrics.json --whisper-model small --language auto
 ```
 
 ---
 
-## 🌐 Web UI (Streamlit)
+## 🌐 Web UI Studio (Streamlit)
 
-Launch the local interactive web interface:
+Launch the studio:
 
 ```bash
 streamlit run app.py
 ```
 
-The web UI contains 3 intuitive tabs:
-1. **Analyze Video**: Upload a reference video, inspect the extracted contact sheet, color palette, scene cut timeline, and AI style description.
-2. **Edit Template**: Tweak sliders (beat zoom strength, 3D tilt, glow bloom, glitch offset, font size), select presets, and adjust placeholder defaults.
-3. **Generate Video**: Upload a new song and photo, edit or paste lyrics, select output resolution (9:16 vertical, 16:9 landscape, 4:5 portrait), generate a 5-second quick preview, render the full video with a progress bar, and download the MP4.
+### Studio Workspaces:
+1. **Video Analysis Lab**: Upload reference video, extract OCR bounding boxes, dominant palette, and auto-generate draft `template.json`.
+2. **Edit Template & Layers**: Interactive side-by-side time scrubber comparing reference video against the live rendered template. Inspect and tune layer coordinates, widths, heights, colors, and fonts.
+3. **Fidelity Verification Lab**: Runs the SSIM round-trip test, shows overall and per-scene similarity scores, and generates side-by-side verification frames.
+4. **Render & Export Lounge**: Dynamically builds the input form from `template.fields` (title, artist, cover photo, audio). Transcribe lyrics automatically, adjust time shift, preview 5s, and render full video.
+5. **My Templates**: Inspect all saved templates, thumbnails, scenes, dimensions, and use one-click buttons to Duplicate, Delete, Export ZIP, or Import ZIP.
 
 ---
 
-## 📝 Lyrics Format Support
+## ⚖️ Legal & Safety Notice
 
-The lyrics processor accepts three formats:
-
-1. **Seconds | Line**:
-   ```
-   2.0 | First line of the song
-   6.5 | Staring at the ceiling
-   11.0 | When the bass drops
-   ```
-2. **LRC Format**:
-   ```
-   [00:02.00] First line of the song
-   [00:06.50] Staring at the ceiling
-   [00:11.00] When the bass drops
-   ```
-3. **Plain Text Lines**:
-   ```
-   First line of the song
-   Staring at the ceiling
-   When the bass drops
-   ```
-   *(Evenly distributed across the song duration)*
-
----
-
-## 🧪 Running Unit Tests
-
-Run the test suite to verify beat detection, caching, placeholder substitution, and the render engine:
-
-```bash
-python -m unittest discover tests -v
-```
-
----
-
-## ⚖️ Legal & Copyright Notice
-
-> **WARNING:** Only use songs and lyrics you have the right to use.
+> **WARNING**: Use only songs, images, and references you have the right to use.

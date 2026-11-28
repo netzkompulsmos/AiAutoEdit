@@ -1,29 +1,37 @@
 """
-Video Template Cloner - Apple Design Studio Edition
+Video Template Cloner - Apple Design Studio Edition (v2.0)
 An ultra-polished, fluid, Apple-inspired Web UI for creating TikTok/Reels music & lyric edit videos.
 Features:
-- 4 Vibrant Color Modes (Midnight Nebula, Sunset Mirage, Cyber Emerald, Deep Aurora)
-- Liquid Glass Material (frosted blur, radiant gradient highlights, smooth micro-interactions)
-- Studio Multi-Page Navigation (Overview, Analysis Lab, Template Studio, Render Lounge, Library)
-- High-contrast, vivid aesthetics with fluid animations
+- Declarative Template Specification (v2.0) as the Single Source of Truth
+- Video Analysis Lab with OCR text region detection & automatic draft template generation
+- Interactive Side-by-Side Template Editor with Live Time Slider & Layer Property Inspection
+- Round-Trip SSIM Fidelity Verification with Auto-Fix Optimization Loop
+- My Templates Lifecycle Manager (Use, Rename, Duplicate, Delete, Export zip, Import zip)
+- 4 Vibrant Color Modes & Liquid Glass Material UI
 """
 
 import os
 import glob
 import time
+import json
+import hashlib
 import tempfile
+import pandas as pd
+import numpy as np
+import cv2
 import streamlit as st
 from PIL import Image
 
 from core.ffmpeg_utils import ensure_ffmpeg_in_path
 ensure_ffmpeg_in_path()
 
-from core.ui_theme import THEMES, get_css, render_hero, render_glass_card
+from core.ui_theme import THEMES, get_css, render_hero
 from core.template_manager import TemplateManager, DEFAULT_FIELDS, DEFAULT_SETTINGS
-from core.video_analyzer import analyze_reference_video
-from core.audio_analyzer import AudioAnalyzer
-from core.lyrics_processor import LyricsProcessor, COPYRIGHT_WARNING
+from core.analyze import analyze_reference_video
+from core.verify import round_trip_verify
+from core.render import TemplateRenderer
 from core.render_engine import RenderEngine
+from core.lyrics_processor import LyricsProcessor, COPYRIGHT_WARNING
 
 st.set_page_config(
     page_title="Video Template Cloner Studio",
@@ -34,6 +42,27 @@ st.set_page_config(
 
 mgr = TemplateManager()
 
+LANG_MAP = {
+    "Auto-detect (Default)": "auto",
+    "English": "en",
+    "Spanish": "es",
+    "French": "fr",
+    "Korean": "ko",
+    "Japanese": "ja",
+    "Khmer": "km",
+    "German": "de",
+    "Chinese": "zh",
+    "Indonesian": "id",
+    "Tagalog": "tl",
+    "Vietnamese": "vi",
+    "Thai": "th",
+    "Arabic": "ar",
+    "Italian": "it",
+    "Portuguese": "pt",
+    "Russian": "ru",
+    "Hindi": "hi"
+}
+
 # ---------------------------------------------------------------------------
 # Sidebar: Vibrant Theme & Page Navigation
 # ---------------------------------------------------------------------------
@@ -43,12 +72,11 @@ with st.sidebar:
         <span style="font-size: 1.8rem;">🎬</span>
         <div>
             <div style="font-size: 1.15rem; font-weight: 800; color: #FFF; letter-spacing: -0.03em;">Template Cloner</div>
-            <div style="font-size: 0.75rem; color: #71717A; text-transform: uppercase; letter-spacing: 0.05em;">Pro Studio</div>
+            <div style="font-size: 0.75rem; color: #71717A; text-transform: uppercase; letter-spacing: 0.05em;">Studio v2.0</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
 
-    # Vibrant Theme Selector
     st.markdown("**🎨 VIBRANT COLOR MODE**")
     theme_choice = st.selectbox(
         "Color Palette",
@@ -59,23 +87,22 @@ with st.sidebar:
 
     st.markdown("---")
 
-    # Multi-Page Navigation
     st.markdown("**🧭 STUDIO WORKSPACE**")
     page_choice = st.radio(
         "Navigation",
         [
             "🏠 Studio Overview",
             "🔍 Video Analysis Lab",
-            "🎛️ Template & Physics Studio",
+            "🎛️ Edit Template & Layers",
+            "🔬 Fidelity Verification Lab",
             "⚡ Render & Export Lounge",
-            "📂 Template Library"
+            "📂 My Templates"
         ],
         label_visibility="collapsed"
     )
 
     st.markdown("---")
 
-    # Quick System Status Card
     templates_count = len(mgr.list_templates())
     st.markdown(f"""
     <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 14px; font-size: 0.82rem;">
@@ -84,12 +111,12 @@ with st.sidebar:
             <span style="color:#FFF; font-weight:700;">{templates_count}</span>
         </div>
         <div style="display:flex; justify-content:space-between; margin-bottom: 6px;">
-            <span style="color:#A1A1AA;">Engine Hardware:</span>
-            <span style="color:#34D399; font-weight:700;">GPU / CPU Ready</span>
+            <span style="color:#A1A1AA;">Render Pipeline:</span>
+            <span style="color:#34D399; font-weight:700;">Declarative v2.0</span>
         </div>
         <div style="display:flex; justify-content:space-between;">
-            <span style="color:#A1A1AA;">FFmpeg Stream:</span>
-            <span style="color:#38BDF8; font-weight:700;">Active Pipe</span>
+            <span style="color:#A1A1AA;">Fidelity Check:</span>
+            <span style="color:#38BDF8; font-weight:700;">SSIM + Auto-Fix</span>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -97,7 +124,6 @@ with st.sidebar:
     st.markdown("<br>", unsafe_allow_html=True)
     st.caption("⚖️ " + COPYRIGHT_WARNING)
 
-# Inject Apple Liquid Glass Dynamic Stylesheet
 st.markdown(get_css(theme_choice), unsafe_allow_html=True)
 
 
@@ -107,100 +133,27 @@ st.markdown(get_css(theme_choice), unsafe_allow_html=True)
 if page_choice == "🏠 Studio Overview":
     st.markdown(render_hero(
         title="TikTok & Reels Music Edit Studio",
-        subtitle="Extract visual rhythm, camera physics, and color palettes from reference videos, then render new beat-synced videos with zero RAM overhead.",
+        subtitle="Upload ANY reference video to extract reusable declarative templates. Render new videos that reproduce reference visual rhythm, layout, and beat-synced motion.",
         badge="STUDIO DASHBOARD"
     ), unsafe_allow_html=True)
 
-    # 4 Stat Cards
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        st.metric("Total Presets", "3 Ready", "Code • Spotify • Search")
+        st.metric("Templates", f"{templates_count} Ready", "Declarative Spec")
     with c2:
         st.metric("Video Pipeline", "FFmpeg Raw Pipe", "Low RAM Streaming")
     with c3:
-        st.metric("Audio Analysis", "Librosa + Scipy", "Beat Sync & RMS")
+        st.metric("OCR & Vision", "EasyOCR + Vision", "Automatic Layout")
     with c4:
-        st.metric("Active Theme", theme_choice.split()[0], "Dynamic Glow")
+        st.metric("Fidelity Engine", "SSIM + Auto-Fix", "Round-Trip Verification")
 
     st.markdown("<br>", unsafe_allow_html=True)
-
-    # Preset Showcase Cards
-    st.subheader("✨ Available Design Presets")
-    col_p1, col_p2, col_p3 = st.columns(3)
-
-    with col_p1:
-        st.markdown("""
-        <div class="apple-card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <span class="apple-pill">9:16 VERTICAL</span>
-                <span style="font-size: 1.3rem;">💻</span>
-            </div>
-            <div style="font-size: 1.2rem; font-weight: 700; color: #FFF; margin-bottom: 8px;">code_editor_lyrics</div>
-            <div style="color: #94A3B8; font-size: 0.88rem; line-height: 1.5; margin-bottom: 16px;">
-                Dark IDE background with starry particles, neon syntax comments, live typing caret, and bottom status bar.
-            </div>
-            <div style="font-size: 0.78rem; color: #38BDF8; font-family: 'JetBrains Mono', monospace;">
-                Best for: Rap, Lo-Fi, Developer Beats
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-    with col_p2:
-        st.markdown("""
-        <div class="apple-card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <span class="apple-pill">16:9 LANDSCAPE</span>
-                <span style="font-size: 1.3rem;">🎵</span>
-            </div>
-            <div style="font-size: 1.2rem; font-weight: 700; color: #FFF; margin-bottom: 8px;">spotify_card_bw</div>
-            <div style="color: #94A3B8; font-size: 0.88rem; line-height: 1.5; margin-bottom: 16px;">
-                High-contrast monochrome black-hole aesthetic, 3D floating glass player card with real-time waveform bars.
-            </div>
-            <div style="font-size: 0.78rem; color: #F43F5E; font-family: 'JetBrains Mono', monospace;">
-                Best for: Atmospheric, R&B, Cinematic
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-    with col_p3:
-        st.markdown("""
-        <div class="apple-card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <span class="apple-pill">4:5 OR 9:16</span>
-                <span style="font-size: 1.3rem;">🔍</span>
-            </div>
-            <div style="font-size: 1.2rem; font-weight: 700; color: #FFF; margin-bottom: 8px;">search_to_player_lyrics</div>
-            <div style="color: #94A3B8; font-size: 0.88rem; line-height: 1.5; margin-bottom: 16px;">
-                App-style search bar typing intro that zooms on the beat into a floating player card with serif uppercase lyrics.
-            </div>
-            <div style="font-size: 0.78rem; color: #10B981; font-family: 'JetBrains Mono', monospace;">
-                Best for: TikTok Viral, Pop, Indie
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-    # Quick Workflow Steps
-    st.markdown("<br>", unsafe_allow_html=True)
-    st.subheader("🚀 Quick 3-Step Workflow")
+    st.subheader("🚀 Quick Start Workflow")
     st.markdown("""
-    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
-        <div class="apple-card" style="margin-bottom: 0;">
-            <div style="color: #A855F7; font-weight: 800; font-size: 1.3rem; margin-bottom: 6px;">01. Analyze</div>
-            <div style="font-weight: 600; color: #FFF; margin-bottom: 4px;">Upload Reference Video</div>
-            <div style="color: #94A3B8; font-size: 0.85rem;">Extract contact sheet, camera motion, scene cuts, and dominant colors.</div>
-        </div>
-        <div class="apple-card" style="margin-bottom: 0;">
-            <div style="color: #EC4899; font-weight: 800; font-size: 1.3rem; margin-bottom: 6px;">02. Tune</div>
-            <div style="font-weight: 600; color: #FFF; margin-bottom: 4px;">Physics & Preset Studio</div>
-            <div style="color: #94A3B8; font-size: 0.85rem;">Adjust beat zoom punch, 3D sway tilt, glow bloom, and placeholders.</div>
-        </div>
-        <div class="apple-card" style="margin-bottom: 0;">
-            <div style="color: #06B6D4; font-weight: 800; font-size: 1.3rem; margin-bottom: 6px;">03. Export</div>
-            <div style="font-weight: 600; color: #FFF; margin-bottom: 4px;">Render New Edit</div>
-            <div style="color: #94A3B8; font-size: 0.85rem;">Drop in your song + photo, test a 5-second fast preview, and export in full HD.</div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+    1. **Analyze Video**: Drop in a reference edit. The engine measures cuts, colors, camera motion, and detects text regions with OCR to save a reusable `template.json`.
+    2. **Edit & Verify**: Inspect side-by-side with the reference, tweak layer parameters with a live time slider, and run the SSIM Auto-Fix loop.
+    3. **Render Lounge**: Select the template, upload a new song + photo, transcribe lyrics automatically, and render high-fidelity videos.
+    """)
 
 
 # ============================================================================
@@ -208,66 +161,54 @@ if page_choice == "🏠 Studio Overview":
 # ============================================================================
 elif page_choice == "🔍 Video Analysis Lab":
     st.markdown(render_hero(
-        title="Video Analysis & Template Extraction",
-        subtitle="Upload a TikTok edit you love. The engine extracts resolution, cuts, contact sheet frames (~2 FPS), dominant color palette, and audio-visual beat sync.",
+        title="Video Analysis & Draft Template Extraction",
+        subtitle="Upload any TikTok/Reels edit. The engine detects scene cuts, camera motion, dominant palette, and OCR text bounding boxes to generate a declarative template.",
         badge="ANALYSIS LAB"
     ), unsafe_allow_html=True)
 
-    col_up1, col_up2 = st.columns([1, 1], gap="large")
+    col1, col2 = st.columns([1, 1], gap="large")
 
-    with col_up1:
-        st.markdown("### 📥 Reference Video")
+    with col1:
+        st.markdown("### 🕹️ Reference Video Input")
         uploaded_video = st.file_uploader(
             "Upload Reference MP4 / MOV / MKV",
-            type=["mp4", "mov", "mkv", "webm"],
-            help="Drop any video you want to clone the visual style from."
+            type=["mp4", "mov", "mkv", "avi", "webm"]
         )
 
-        template_name_input = st.text_input(
+        template_name = st.text_input(
             "Template Name",
-            value="my_tiktok_template",
-            help="Unique identifier for saving under templates/<name>"
+            value="my_tiktok_template" if not uploaded_video else os.path.splitext(uploaded_video.name)[0]
         )
 
-        preset_choice = st.selectbox(
-            "Target Preset Mapping",
-            ["Auto-detect from aspect ratio", "code_editor_lyrics", "spotify_card_bw", "search_to_player_lyrics"]
-        )
+        analyze_clicked = st.button("⚡ Start Intelligent Analysis", type="primary", use_container_width=True)
 
-        analyze_btn = st.button("⚡ Start Intelligent Analysis", type="primary", use_container_width=True)
-
-    with col_up2:
-        st.markdown("### 👁️ Video Preview")
+    with col2:
+        st.markdown("### 👁️ Reference Preview")
         if uploaded_video:
             st.video(uploaded_video)
         else:
-            # Show sample placeholder
-            sample_ref_path = "sample_assets/sample_reference.mp4"
-            if os.path.exists(sample_ref_path):
-                st.caption("Sample reference available in project:")
-                st.video(sample_ref_path)
-            else:
-                st.info("Upload a video to preview it here.")
+            st.markdown("""
+            <div style="background: rgba(255,255,255,0.02); border: 2px dashed rgba(255,255,255,0.1); border-radius: 16px; height: 320px; display:flex; align-items:center; justify-content:center; color:#71717A;">
+                Upload a reference clip to analyze layout and motion
+            </div>
+            """, unsafe_allow_html=True)
 
-    # Execute Analysis
-    if analyze_btn and uploaded_video:
-        with st.spinner("Analyzing frames, detecting scene cuts, and extracting beat correlation..."):
-            suffix = os.path.splitext(uploaded_video.name)[1] or ".mp4"
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp_f:
-                tmp_f.write(uploaded_video.read())
-                temp_video_path = tmp_f.name
+    if analyze_clicked and uploaded_video:
+        with st.spinner("Running optical flow, OCR text detection, and generating declarative template..."):
+            with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_video.name)[1]) as tmp:
+                tmp.write(uploaded_video.read())
+                temp_video_path = tmp.name
 
-            preset_param = None if preset_choice.startswith("Auto") else preset_choice
             try:
-                tdata = analyze_reference_video(
+                data = analyze_reference_video(
                     video_path=temp_video_path,
-                    template_name=template_name_input,
-                    preset_override=preset_param
+                    template_name=template_name
                 )
-                st.session_state["active_template"] = template_name_input
-                st.success(f"🎉 Analysis Complete! Template saved to `templates/{template_name_input}/`")
+                st.success(f"🎉 Template `{template_name}` created and saved to `templates/{template_name}/template.json`!")
+                st.session_state["active_template_name"] = template_name
             except Exception as e:
                 st.error(f"Analysis failed: {e}")
+                data = None
             finally:
                 if os.path.exists(temp_video_path):
                     try:
@@ -275,204 +216,332 @@ elif page_choice == "🔍 Video Analysis Lab":
                     except OSError:
                         pass
 
-    # Display Analysis Dashboard if template exists
-    active_name = st.session_state.get("active_template", template_name_input)
-    tpath = mgr.get_template_path(active_name)
-    if os.path.exists(tpath):
-        data = mgr.load_template(active_name)
-        st.markdown("<br><hr style='border-color: rgba(255,255,255,0.08);'>", unsafe_allow_html=True)
-        st.subheader(f"📊 Extraction Report: `{active_name}`")
-
-        # Metrics Row
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Dimensions", f"{data['format']['width']}x{data['format']['height']}")
-        m2.metric("FPS & Length", f"{data['format']['fps']} fps • {data['format']['duration']}s")
-        m3.metric("Detected Preset", data.get("preset", "auto"))
-        m4.metric("Reactivity", f"{data['beat_reactions']['visual_reactivity'].upper()}", f"corr {data['beat_reactions']['correlation']}")
-
-        # AI Vision Description Banner
-        if data.get("description"):
-            st.markdown(f"""
-            <div class="apple-card" style="border-left: 4px solid var(--accent-primary);">
-                <div style="font-weight: 700; color: #FFF; margin-bottom: 4px;">🧠 Style & Typography Analysis:</div>
-                <div style="color: #CBD5E1; font-size: 0.95rem; line-height: 1.5;">{data['description']}</div>
-            </div>
-            """, unsafe_allow_html=True)
-
-        # Dominant Color Palette
-        st.markdown("#### 🎨 Dominant Palette (K-Means)")
-        pal_cols = st.columns(len(data.get("palette", [])))
-        for idx, hex_color in enumerate(data.get("palette", [])):
-            with pal_cols[idx]:
-                st.markdown(f"""
-                <div style="background-color: {hex_color}; height: 56px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.18);
-                            display: flex; align-items: center; justify-content: center; color: #FFF; font-weight: 700; font-size: 0.85rem;
-                            box-shadow: 0 4px 14px rgba(0,0,0,0.4); text-shadow: 0 1px 3px #000;">
-                    {hex_color}
-                </div>
-                """, unsafe_allow_html=True)
-
-        # Contact Sheet Frames Carousel
-        st.markdown("<br>", unsafe_allow_html=True)
-        st.markdown("#### 🎞️ Contact Sheet Filmstrip (~2 FPS)")
-        frames_dir = mgr.get_frames_dir(active_name)
-        frame_imgs = sorted(glob.glob(os.path.join(frames_dir, "frame_*.jpg")))
-        if frame_imgs:
-            cols = st.columns(min(6, len(frame_imgs)))
-            for i, fpath in enumerate(frame_imgs[:12]):
-                with cols[i % len(cols)]:
-                    st.image(fpath, caption=f"Frame #{i+1}", use_container_width=True)
-
-        # Scene Cuts Timeline
-        if data.get("scenes"):
-            st.markdown("<br>", unsafe_allow_html=True)
-            st.markdown("#### ⏱️ Detected Scene Cuts")
-            scenes_html = "".join([
-                f'<span class="apple-pill" style="margin-right:8px; margin-bottom:8px;">Cut #{idx+1}: {s["start"]}s - {s["end"]}s ({s.get("type", "scene")})</span>'
-                for idx, s in enumerate(data["scenes"][:8])
-            ])
-            st.markdown(f"<div style='display:flex; flex-wrap:wrap;'>{scenes_html}</div>", unsafe_allow_html=True)
+        if data:
+            st.markdown("---")
+            st.subheader(f"📊 Extraction Report: `{template_name}`")
+            canvas = data.get("canvas", {})
+            r1, r2, r3, r4 = st.columns(4)
+            with r1:
+                st.metric("Dimensions", f"{canvas.get('width')}x{canvas.get('height')}")
+            with r2:
+                st.metric("FPS", f"{canvas.get('fps')} fps")
+            with r3:
+                st.metric("Scenes Detected", len(data.get("timeline", [])))
+            with r4:
+                st.metric("Accent Color", data.get("palette", {}).get("accent", "N/A"))
 
 
 # ============================================================================
-# PAGE 3: TEMPLATE & PHYSICS STUDIO
+# PAGE 3: EDIT TEMPLATE & LAYERS (SIDE-BY-SIDE LIVE PREVIEW)
 # ============================================================================
-elif page_choice == "🎛️ Template & Physics Studio":
+elif page_choice == "🎛️ Edit Template & Layers":
     st.markdown(render_hero(
-        title="Template & Physics Studio",
-        subtitle="Fine-tune procedural motion, 3D camera sway, beat-reactive zoom punch, glow bloom, and text placeholder defaults.",
-        badge="PHYSICS STUDIO"
+        title="Template Editor & Layer Inspector",
+        subtitle="Compare reference video frames against template renders side-by-side with a live time slider, and adjust layer parameters in real-time.",
+        badge="TEMPLATE EDITOR"
     ), unsafe_allow_html=True)
 
     templates = mgr.list_templates()
     if not templates:
-        st.info("No saved templates found. Analyze a video first or initialize the default templates.")
-        if st.button("Create Sample Starter Template", type="primary"):
-            mgr.save_template("tiktok_neon", {
-                "name": "tiktok_neon",
-                "preset": "search_to_player_lyrics",
-                "format": {"width": 1080, "height": 1920, "fps": 30, "duration": 15.0},
-                "palette": ["#111111", "#1DB954", "#FFFFFF", "#333333", "#888888"],
-                "settings": DEFAULT_SETTINGS.copy(),
-                "fields": DEFAULT_FIELDS.copy()
-            })
-            st.rerun()
+        st.warning("No templates found. Analyze a reference video first.")
     else:
-        selected_template = st.selectbox("Select Active Template", templates)
-        t_data = mgr.load_template(selected_template)
+        active_tname = st.selectbox("Select Active Template", templates, index=0)
+        t_data = mgr.load_template(active_tname)
+        tdir = mgr.get_template_dir(active_tname)
 
-        col_p1, col_p2 = st.columns([1, 1], gap="large")
+        # Check reference frames
+        ref_frames_dir = os.path.join(tdir, "reference_frames")
+        ref_frames = sorted(glob.glob(os.path.join(ref_frames_dir, "*.jpg")))
+        if not ref_frames:
+            ref_frames = sorted(glob.glob(os.path.join(tdir, "frames", "*.jpg")))
 
-        with col_p1:
-            st.markdown("### 🎛️ Physics Sliders & Preset")
-            new_preset = st.selectbox(
-                "Active Preset Layout",
-                ["code_editor_lyrics", "spotify_card_bw", "search_to_player_lyrics"],
-                index=["code_editor_lyrics", "spotify_card_bw", "search_to_player_lyrics"].index(t_data.get("preset", "search_to_player_lyrics"))
+        max_dur = max(5.0, len(ref_frames) * 0.5 if ref_frames else 10.0)
+
+        # Live Time Slider
+        st.markdown("### ⏱️ Timeline Scrubber")
+        slider_t = st.slider("Scrub Time (seconds)", min_value=0.0, max_value=max_dur, value=min(2.0, max_dur * 0.3), step=0.1)
+
+        # Side-by-side preview columns
+        col_ref, col_gen = st.columns(2, gap="medium")
+
+        # 1. Reference Frame at time
+        with col_ref:
+            st.markdown("#### 📺 Reference Video Frame")
+            ref_img_to_show = None
+            if ref_frames:
+                frame_idx = min(len(ref_frames) - 1, int(slider_t / 0.5))
+                ref_fp = ref_frames[frame_idx]
+                if os.path.exists(ref_fp):
+                    ref_img_to_show = cv2.imread(ref_fp)
+                    st.image(cv2.cvtColor(ref_img_to_show, cv2.COLOR_BGR2RGB), use_container_width=True, caption=f"Reference @ {slider_t:.1f}s")
+            if ref_img_to_show is None:
+                st.info("No reference frame captured at this timestamp.")
+
+        # 2. Rendered Template Frame at time
+        with col_gen:
+            st.markdown("#### 🎨 Template Live Render")
+            renderer = TemplateRenderer(t_data)
+            photo_path = os.path.join("sample_assets", "sample_cover.jpg")
+            photo_img = Image.open(photo_path).convert("RGBA") if os.path.exists(photo_path) else None
+
+            rendered_bgr = renderer.render_frame(
+                t=slider_t,
+                duration=max_dur,
+                width=540,
+                height=960,
+                photo_img=photo_img,
+                audio_loudness=0.3,
+                beat_factor=0.0,
+                is_drop=False,
+                current_lyric="LIVE TEMPLATE PREVIEW",
+                prev_lyric=None,
+                lyric_progress=0.5,
+                waveform_vals=[0.3] * 44,
+                fields={"SONG_TITLE": "Song Title", "ARTIST": "Artist Name"},
+                beat_punch=0.0
             )
+            st.image(cv2.cvtColor(rendered_bgr, cv2.COLOR_BGR2RGB), use_container_width=True, caption=f"Template Render @ {slider_t:.1f}s")
 
-            cur_settings = t_data.get("settings", DEFAULT_SETTINGS)
-            
-            zoom_str = st.slider("💥 Beat Zoom Punch Scale", 1.0, 1.45, float(cur_settings.get("zoom_strength", 1.15)), 0.01)
-            tilt_str = st.slider("📐 3D Camera Sway Tilt (°)", 0.0, 15.0, float(cur_settings.get("tilt_strength", 6.0)), 0.5)
-            glow_str = st.slider("✨ Audio Loudness Bloom / Glow", 0.0, 3.0, float(cur_settings.get("glow_intensity", 1.2)), 0.05)
-            glitch_str = st.slider("⚡ Chromatic RGB Glitch Offset", 0.0, 3.0, float(cur_settings.get("glitch_intensity", 1.0)), 0.1)
-            font_size = st.slider("🔤 Lyric Font Size (px)", 24, 76, int(cur_settings.get("font_size", 42)), 2)
+        st.markdown("---")
+        st.markdown("### 🎚️ Layer Property Panel")
 
-            t_desc = st.text_area("Template Description / Notes", value=t_data.get("description", ""), height=90)
+        # Find active scene
+        timeline = t_data.get("timeline", [])
+        if timeline:
+            scene_names = [sc.get("name", f"scene_{i}") for i, sc in enumerate(timeline)]
+            sel_scene_name = st.selectbox("Active Scene", scene_names)
+            sel_scene = next((sc for sc in timeline if sc.get("name") == sel_scene_name), timeline[0])
 
-        with col_p2:
-            st.markdown("### 🏷️ Placeholder Field Defaults")
-            st.caption("These default tokens can be overridden anytime in the UI or CLI.")
-            cur_fields = t_data.get("fields", DEFAULT_FIELDS)
-            new_fields = {}
-            for k, default_val in cur_fields.items():
-                new_fields[k] = st.text_input(f"Token: {{{k}}}", value=str(default_val), key=f"field_edit_{k}")
+            layers = sel_scene.get("layers", [])
+            layer_ids = [l.get("id", f"layer_{i} ({l.get('type')})") for i, l in enumerate(layers)]
+            sel_layer_id = st.selectbox("Inspect Layer", layer_ids)
+            sel_layer = next((l for l in layers if l.get("id") == sel_layer_id), layers[0])
 
-        st.markdown("<br>", unsafe_allow_html=True)
-        if st.button("💾 Save Template Configuration", type="primary", use_container_width=True):
-            t_data["preset"] = new_preset
-            t_data["description"] = t_desc
-            t_data["settings"] = {
-                "zoom_strength": zoom_str,
-                "tilt_strength": tilt_str,
-                "glow_intensity": glow_str,
-                "glitch_intensity": glitch_str,
-                "font_size": font_size
-            }
-            t_data["fields"] = new_fields
-            mgr.save_template(selected_template, t_data)
-            st.success(f"✅ Successfully saved configuration to `templates/{selected_template}/template.json`!")
+            lp1, lp2, lp3, lp4 = st.columns(4)
+            with lp1:
+                new_x = st.slider("X Position (pct)", 0.0, 1.0, float(sel_layer.get("x_pct", 0.5)), 0.01)
+            with lp2:
+                new_y = st.slider("Y Position (pct)", 0.0, 1.0, float(sel_layer.get("y_pct", 0.5)), 0.01)
+            with lp3:
+                new_w = st.slider("Width (pct)", 0.05, 1.2, float(sel_layer.get("w_pct", 0.8)), 0.02)
+            with lp4:
+                new_h = st.slider("Height (pct)", 0.02, 1.0, float(sel_layer.get("h_pct", 0.3)), 0.02)
+
+            sel_layer["x_pct"] = new_x
+            sel_layer["y_pct"] = new_y
+            sel_layer["w_pct"] = new_w
+            sel_layer["h_pct"] = new_h
+
+        btn_c1, btn_c2, btn_c3 = st.columns(3)
+        with btn_c1:
+            if st.button("💾 Save Template Changes", type="primary", use_container_width=True):
+                mgr.save_template(active_tname, t_data)
+                st.success("Template saved successfully!")
+        with btn_c2:
+            if st.button("🔧 Auto-Fix: Compare with Reference", use_container_width=True):
+                with st.spinner("Running numeric auto-fix optimization loop..."):
+                    res = round_trip_verify(active_tname, auto_fix=True, max_rounds=3)
+                    st.success(f"Auto-fix complete! New similarity score: {res['overall_score']:.2f}")
+                    st.rerun()
+        with btn_c3:
+            if st.button("🔄 Re-Analyze Reference", use_container_width=True):
+                st.info("Navigate to Video Analysis Lab to re-analyze with a fresh reference.")
 
 
 # ============================================================================
-# PAGE 4: RENDER & EXPORT LOUNGE
+# PAGE 4: FIDELITY VERIFICATION LAB (ROUND-TRIP SSIM TEST)
+# ============================================================================
+elif page_choice == "🔬 Fidelity Verification Lab":
+    st.markdown(render_hero(
+        title="Round-Trip Fidelity Verification Lab",
+        subtitle="Measures SSIM and color histogram correlation against the reference video. Highlights scenes under 0.6 similarity and displays side-by-side inspection frames.",
+        badge="FIDELITY LAB"
+    ), unsafe_allow_html=True)
+
+    templates = mgr.list_templates()
+    if not templates:
+        st.warning("No templates found to verify.")
+    else:
+        v_tname = st.selectbox("Select Template to Verify", templates)
+        enable_autofix = st.checkbox("Enable Auto-Fix Loop (adjust numeric parameters by search)", value=False)
+        rounds = st.slider("Max Auto-Fix Rounds", 1, 3, 2) if enable_autofix else 1
+
+        if st.button("🔬 Run Fidelity Verification Test", type="primary"):
+            with st.spinner("Computing SSIM and color correlation across sample timestamps..."):
+                report = round_trip_verify(
+                    template_name=v_tname,
+                    auto_fix=enable_autofix,
+                    max_rounds=rounds
+                )
+
+            st.markdown("---")
+            st.subheader(f"Fidelity Report: `{v_tname}`")
+            score = report["overall_score"]
+            status_text = "PASSED (High Fidelity)" if score >= 0.70 else ("ACCEPTABLE" if score >= 0.60 else "FLAGGED (Low Similarity)")
+
+            m1, m2, m3 = st.columns(3)
+            with m1:
+                st.metric("Overall Similarity", f"{score:.2f} / 1.00", status_text)
+            with m2:
+                st.metric("Auto-Fix Optimization", "Applied" if report.get("auto_fix_applied") else "None", f"Rounds: {report.get('rounds_executed', 1)}")
+            with m3:
+                st.metric("Fidelity Status", "Approximate", "SSIM + Histogram")
+
+            st.caption("ℹ️ *Disclaimer: " + report.get("disclaimer", "Similarity scores are an approximation.") + "*")
+
+            # Scene Breakdown
+            if report.get("scene_scores"):
+                st.markdown("#### 🎬 Scene Breakdown")
+                for sc in report["scene_scores"]:
+                    if sc.get("flagged_low"):
+                        st.warning(f"⚠️ **{sc['scene']}**: Score {sc['score']:.2f} (< 0.60 threshold) - visual elements or colors deviate significantly from reference.")
+                    else:
+                        st.success(f"✅ **{sc['scene']}**: Score {sc['score']:.2f} (Within acceptable visual bounds)")
+
+            # Side-by-side samples
+            if report.get("samples"):
+                st.markdown("#### 🖼️ Side-by-Side Verification Frames")
+                for s in report["samples"][:4]:
+                    if os.path.exists(s["comparison_path"]):
+                        st.image(s["comparison_path"], caption=f"Sample @ {s['time']}s | Similarity: {s['metrics']['composite']:.2f}", use_container_width=True)
+
+
+# ============================================================================
+# PAGE 5: RENDER & EXPORT LOUNGE
 # ============================================================================
 elif page_choice == "⚡ Render & Export Lounge":
     st.markdown(render_hero(
         title="Render & Export Lounge",
-        subtitle="Combine your template with a new song, album artwork, and synchronized lyrics. Generates frame-by-frame directly to FFmpeg with zero disk bloat.",
+        subtitle="Combine your saved template with a new song, album artwork, and automatically transcribed lyrics. Generates frame-by-frame directly to FFmpeg with zero disk bloat.",
         badge="RENDER STUDIO"
     ), unsafe_allow_html=True)
+
+    st.markdown(f"""
+    <div style="background: rgba(234, 179, 8, 0.08); border: 1px solid rgba(234, 179, 8, 0.25); border-radius: 12px; padding: 10px 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px;">
+        <span style="font-size: 1.2rem;">⚖️</span>
+        <span style="color: #FDE047; font-size: 0.88rem; font-weight: 500;">
+            <b>Notice:</b> Use only songs, images, and references you have the right to use.
+        </span>
+    </div>
+    """, unsafe_allow_html=True)
 
     templates = mgr.list_templates()
     if not templates:
         st.warning("Please create or analyze a template first in the Analysis Lab.")
     else:
+        if "lyrics_items" not in st.session_state:
+            st.session_state["lyrics_items"] = []
+        if "active_audio_hash" not in st.session_state:
+            st.session_state["active_audio_hash"] = None
+        if "is_instrumental" not in st.session_state:
+            st.session_state["is_instrumental"] = False
+
         col_r1, col_r2 = st.columns([1, 1], gap="large")
 
         with col_r1:
             st.markdown("### 🎵 Media Input")
-            gen_template = st.selectbox("Selected Template", templates, key="gen_template_select_lounge")
+            gen_template = st.selectbox("Selected Saved Template", templates, key="gen_template_select_lounge")
             t_active = mgr.load_template(gen_template)
 
-            uploaded_song = st.file_uploader("Upload New Song (MP3, WAV, M4A, FLAC)", type=["mp3", "wav", "m4a", "flac", "ogg"])
-            uploaded_photo = st.file_uploader("Upload Background / Cover Photo (JPG, PNG)", type=["jpg", "jpeg", "png"])
+            uploaded_song = st.file_uploader(
+                "Upload Song Audio (MP3, WAV, M4A, FLAC)",
+                type=["mp3", "wav", "m4a", "flac", "ogg"]
+            )
+            uploaded_photo = st.file_uploader(
+                "Upload Background / Cover Photo (JPG, PNG)",
+                type=["jpg", "jpeg", "png"]
+            )
 
-            st.markdown("#### 📐 Aspect Ratio & Resolution")
+            st.markdown("#### 📐 Resolution")
+            canvas_cfg = t_active.get("canvas", {})
+            orig_w = canvas_cfg.get("width", 1080)
+            orig_h = canvas_cfg.get("height", 1920)
+
             res_option = st.radio(
-                "Export Dimensions",
+                "Output Dimensions",
                 [
-                    "📱 Vertical 9:16 (1080x1920) • TikTok / Reels",
-                    "🖥️ Landscape 16:9 (1920x1080) • YouTube / Desktop",
-                    "🖼️ Portrait 4:5 (1080x1350) • Instagram Feed",
-                    "🔒 Keep Original Template Resolution"
+                    f"🔒 Original Template Resolution ({orig_w}x{orig_h})",
+                    "📱 Vertical 9:16 (1080x1920) • TikTok / Reels"
                 ],
                 index=0
             )
-            res_dict = {
-                "📱 Vertical 9:16 (1080x1920) • TikTok / Reels": (1080, 1920),
-                "🖥️ Landscape 16:9 (1920x1080) • YouTube / Desktop": (1920, 1080),
-                "🖼️ Portrait 4:5 (1080x1350) • Instagram Feed": (1080, 1350),
-                "🔒 Keep Original Template Resolution": (t_active["format"]["width"], t_active["format"]["height"])
-            }
-            target_res = res_dict[res_option]
+            target_res = (orig_w, orig_h) if res_option.startswith("🔒") else (1080, 1920)
+
+            st.markdown("---")
+            st.markdown("### 🎙️ Lyrics Mode")
+            c_mod, c_lang = st.columns(2)
+            with c_mod:
+                whisper_model = st.selectbox("Whisper Model", ["tiny", "base", "small", "medium"], index=2)
+            with c_lang:
+                selected_lang_name = st.selectbox("Language", list(LANG_MAP.keys()), index=0)
+                selected_lang_code = LANG_MAP[selected_lang_name]
+
+            isolate_vocals = st.checkbox("Isolate vocals first (Demucs)", value=False)
+            btn_auto_transcribe = st.button("🎙️ Transcribe automatically", use_container_width=True)
+            uploaded_lyrics_txt = st.file_uploader("Or upload lyrics.txt (optional)", type=["txt", "lrc"])
+            btn_use_txt = st.button("📄 Use my lyrics.txt instead", use_container_width=True)
 
         with col_r2:
-            st.markdown("### ✏️ Content & Typography Overrides")
-            active_fields = t_active.get("fields", DEFAULT_FIELDS)
+            st.markdown("### ✏️ Form Fields (From Template)")
+            active_fields = t_active.get("fields", {})
             render_fields = {}
-            f_cols = st.columns(2)
-            for i, (k, val) in enumerate(active_fields.items()):
-                with f_cols[i % 2]:
-                    render_fields[k] = st.text_input(f"{k}", value=val, key=f"render_{k}")
+            for k, f_info in active_fields.items():
+                default_val = f_info.get("default", "") if isinstance(f_info, dict) else str(f_info)
+                label = f_info.get("label", k) if isinstance(f_info, dict) else k
+                render_fields[k] = st.text_input(label, value=default_val, key=f"render_{k}")
 
-            st.markdown("#### 📜 Lyrics Timeline Editor")
-            sample_lyrics_default = (
-                "2.0 | First line of the song\n"
-                "6.0 | Watching the night fade away\n"
-                "10.5 | And the beat hits right now\n"
-                "15.0 | Outro echoes in the dark"
-            )
-            lyrics_input = st.text_area(
-                "Lyrics (format: 'seconds | line' or '[mm:ss.xx] line' or plain text)",
-                value=sample_lyrics_default,
-                height=130,
-                help="Supports timestamp format 'seconds | line', LRC tags '[00:12.50] line', or plain text lines."
-            )
+            st.markdown("---")
+            st.markdown("### 📜 Timed Lyrics Review")
+
+            # Audio handling & automatic transcription
+            if uploaded_song:
+                audio_bytes = uploaded_song.getvalue()
+                audio_hash = hashlib.sha256(audio_bytes).hexdigest()[:16]
+                os.makedirs(".cache_audio", exist_ok=True)
+                cached_song_path = os.path.join(".cache_audio", f"{audio_hash}{os.path.splitext(uploaded_song.name)[1]}")
+                if not os.path.exists(cached_song_path):
+                    with open(cached_song_path, "wb") as f:
+                        f.write(audio_bytes)
+
+                needs_trans = (st.session_state["active_audio_hash"] != audio_hash) or btn_auto_transcribe
+                if needs_trans:
+                    with st.spinner("Auto-transcribing lyrics with faster-whisper..."):
+                        try:
+                            t_res = LyricsProcessor.transcribe_audio_whisper(
+                                audio_path=cached_song_path,
+                                model_size=whisper_model,
+                                language=selected_lang_code,
+                                isolate_vocals=isolate_vocals,
+                                force_recompute=btn_auto_transcribe
+                            )
+                            st.session_state["active_audio_hash"] = audio_hash
+                            st.session_state["lyrics_items"] = t_res.get("lyrics", [])
+                            st.session_state["is_instrumental"] = t_res.get("is_instrumental", False)
+                        except Exception as ex:
+                            st.error(f"Transcription error: {ex}")
+
+            if btn_use_txt and uploaded_lyrics_txt:
+                txt_content = uploaded_lyrics_txt.read().decode("utf-8", errors="ignore")
+                st.session_state["lyrics_items"] = LyricsProcessor.parse_lyrics_text(txt_content)
+                st.session_state["is_instrumental"] = False
+                st.success("Loaded lyrics from file!")
+
+            lyrics_list = st.session_state.get("lyrics_items", [])
+            if lyrics_list:
+                df = pd.DataFrame(lyrics_list)
+                edited_df = st.data_editor(
+                    df[["start", "end", "text", "confidence"]],
+                    num_rows="dynamic",
+                    use_container_width=True
+                )
+                st.session_state["lyrics_items"] = edited_df.to_dict(orient="records")
+
+                shift_s = st.slider("⏱️ Time Shift (Shift all +/- s)", -5.0, 5.0, 0.0, 0.1)
+                if st.button("Apply Time Shift") and shift_s != 0.0:
+                    st.session_state["lyrics_items"] = LyricsProcessor.shift_lyrics(st.session_state["lyrics_items"], shift_s)
+                    st.rerun()
 
         st.markdown("<br><hr style='border-color: rgba(255,255,255,0.08);'>", unsafe_allow_html=True)
-
         col_act1, col_act2 = st.columns(2, gap="medium")
         with col_act1:
             preview_btn = st.button("⚡ Fast 5-Second Preview", type="secondary", use_container_width=True)
@@ -482,34 +551,22 @@ elif page_choice == "⚡ Render & Export Lounge":
         prog_bar = st.progress(0.0)
         status_box = st.empty()
 
-        # Handle Render Execution
         if (preview_btn or render_btn) and uploaded_song:
-            audio_suffix = os.path.splitext(uploaded_song.name)[1] or ".mp3"
-            with tempfile.NamedTemporaryFile(delete=False, suffix=audio_suffix) as tmp_audio:
-                tmp_audio.write(uploaded_song.read())
-                temp_audio_path = tmp_audio.name
+            with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_song.name)[1]) as tmp_a:
+                tmp_a.write(uploaded_song.getvalue())
+                temp_audio_path = tmp_a.name
 
             temp_photo_path = None
             if uploaded_photo:
-                photo_suffix = os.path.splitext(uploaded_photo.name)[1] or ".jpg"
-                with tempfile.NamedTemporaryFile(delete=False, suffix=photo_suffix) as tmp_p:
-                    tmp_p.write(uploaded_photo.read())
+                with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_photo.name)[1]) as tmp_p:
+                    tmp_p.write(uploaded_photo.getvalue())
                     temp_photo_path = tmp_p.name
 
-            parsed_lyrics = LyricsProcessor.parse_lyrics_text(lyrics_input)
-
-            mode_prefix = "preview" if preview_btn else "final"
-            out_filename = f"{mode_prefix}_{gen_template}_{int(time.time())}.mp4"
-            out_filepath = os.path.abspath(out_filename)
+            out_filepath = os.path.abspath(f"{'preview' if preview_btn else 'final'}_{gen_template}_{int(time.time())}.mp4")
 
             def update_progress(cur, total, pct, eta):
                 prog_bar.progress(min(1.0, cur / total))
-                status_box.markdown(f"""
-                <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 10px 16px; margin-top: 10px; display:flex; justify-content:space-between; align-items:center;">
-                    <span style="color:#FFF; font-weight:600;">Rendering: {pct:.1f}% ({cur}/{total} frames)</span>
-                    <span class="apple-pill">ETA: {eta}</span>
-                </div>
-                """, unsafe_allow_html=True)
+                status_box.markdown(f"**Rendering:** {pct:.1f}% ({cur}/{total} frames) | ETA: {eta}")
 
             try:
                 engine = RenderEngine(t_active)
@@ -517,7 +574,7 @@ elif page_choice == "⚡ Render & Export Lounge":
                     song_path=temp_audio_path,
                     photo_path=temp_photo_path,
                     output_path=out_filepath,
-                    lyrics_data=parsed_lyrics,
+                    lyrics_data=st.session_state.get("lyrics_items", []),
                     field_overrides=render_fields,
                     custom_resolution=target_res,
                     preview_mode=preview_btn,
@@ -525,98 +582,87 @@ elif page_choice == "⚡ Render & Export Lounge":
                     progress_callback=update_progress
                 )
                 prog_bar.progress(1.0)
-                status_box.success("🎉 Video rendering complete!")
-
-                st.markdown("<br>", unsafe_allow_html=True)
-                st.subheader("📺 Output Video Player")
+                status_box.success("🎉 Rendering complete!")
                 st.video(out_filepath)
-
-                # Direct Download Button
                 with open(out_filepath, "rb") as f:
-                    st.download_button(
-                        label="⬇️ Download Exported MP4 Video",
-                        data=f,
-                        file_name=os.path.basename(out_filepath),
-                        mime="video/mp4",
-                        use_container_width=True
-                    )
+                    st.download_button("⬇️ Download MP4", f, file_name=os.path.basename(out_filepath), mime="video/mp4", use_container_width=True)
             except Exception as e:
                 st.error(f"Render failed: {e}")
             finally:
                 if os.path.exists(temp_audio_path):
-                    try:
-                        os.remove(temp_audio_path)
-                    except OSError:
-                        pass
+                    os.remove(temp_audio_path)
                 if temp_photo_path and os.path.exists(temp_photo_path):
-                    try:
-                        os.remove(temp_photo_path)
-                    except OSError:
-                        pass
-        elif (preview_btn or render_btn) and not uploaded_song:
-            # Fallback to sample song if available
-            sample_song_path = "sample_assets/sample_song.wav"
-            sample_photo_path = "sample_assets/sample_cover.jpg"
-            if os.path.exists(sample_song_path):
-                st.info("ℹ️ No song uploaded. Click below to render using the built-in sample track!")
-                if st.button("Render with Sample Assets"):
-                    parsed_lyrics = LyricsProcessor.parse_lyrics_text(lyrics_input)
-                    out_filepath = os.path.abspath(f"sample_export_{int(time.time())}.mp4")
-                    engine = RenderEngine(t_active)
-                    engine.render(
-                        song_path=sample_song_path,
-                        photo_path=sample_photo_path,
-                        output_path=out_filepath,
-                        lyrics_data=parsed_lyrics,
-                        field_overrides=render_fields,
-                        preview_mode=True,
-                        preview_duration=3.0
-                    )
-                    st.video(out_filepath)
-            else:
-                st.error("Please upload an audio song file first.")
+                    os.remove(temp_photo_path)
 
 
 # ============================================================================
-# PAGE 5: TEMPLATE LIBRARY
+# PAGE 6: MY TEMPLATES (LIFECYCLE MANAGER)
 # ============================================================================
-elif page_choice == "📂 Template Library":
+elif page_choice == "📂 My Templates":
     st.markdown(render_hero(
-        title="Template Library & Asset Manager",
-        subtitle="Manage, inspect, and organize all stored templates, contact sheets, and preset overrides.",
-        badge="LIBRARY"
+        title="My Templates & Asset Library",
+        subtitle="Manage, inspect, rename, duplicate, delete, export, and import all saved declarative video templates.",
+        badge="MY TEMPLATES"
     ), unsafe_allow_html=True)
 
-    templates = mgr.list_templates()
-    if not templates:
-        st.info("No templates in library yet.")
-    else:
-        for tname in templates:
-            t_info = mgr.load_template(tname)
-            frames_dir = mgr.get_frames_dir(tname)
-            first_frame = glob.glob(os.path.join(frames_dir, "frame_0001.jpg"))
+    # Import Zip Section
+    with st.expander("📥 Import Template (.zip)", expanded=False):
+        uploaded_zip = st.file_uploader("Upload exported template .zip", type=["zip"])
+        if uploaded_zip and st.button("Import Archive"):
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".zip") as tz:
+                tz.write(uploaded_zip.getvalue())
+                tz_path = tz.name
+            try:
+                imported_name = mgr.import_template_zip(tz_path)
+                st.success(f"Successfully imported template `{imported_name}`!")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Import failed: {e}")
+            finally:
+                if os.path.exists(tz_path):
+                    os.remove(tz_path)
 
-            col_lib1, col_lib2 = st.columns([1, 3], gap="medium")
-            with col_lib1:
-                if first_frame and os.path.exists(first_frame[0]):
-                    st.image(first_frame[0], caption="Cover Frame", use_container_width=True)
+    templates_meta = mgr.list_templates_metadata()
+    if not templates_meta:
+        st.info("No saved templates found.")
+    else:
+        for t in templates_meta:
+            tname = t["name"]
+            c_thumb, c_info, c_acts = st.columns([1, 2, 1], gap="medium")
+
+            with c_thumb:
+                if t["thumbnail"] and os.path.exists(t["thumbnail"]):
+                    st.image(t["thumbnail"], use_container_width=True)
                 else:
                     st.markdown("""
-                    <div style="background: rgba(255,255,255,0.05); height: 160px; border-radius: 12px; display:flex; align-items:center; justify-content:center; color:#71717A;">
-                        No Preview
+                    <div style="background: rgba(255,255,255,0.05); height: 140px; border-radius: 12px; display:flex; align-items:center; justify-content:center; color:#71717A;">
+                        No Thumbnail
                     </div>
                     """, unsafe_allow_html=True)
 
-            with col_lib2:
+            with c_info:
                 st.markdown(f"### `{tname}`")
-                st.markdown(f"**Preset:** `{t_info.get('preset')}` • **Format:** {t_info['format']['width']}x{t_info['format']['height']} @ {t_info['format']['fps']} fps")
-                st.markdown(f"**Description:** {t_info.get('description', 'N/A')}")
-                
-                # Palette chips
-                pal_html = " ".join([
-                    f"<span style='display:inline-block; width:18px; height:18px; background-color:{c}; border-radius:4px; vertical-align:middle; border:1px solid #444;'></span>"
-                    for c in t_info.get("palette", [])
-                ])
-                st.markdown(f"**Palette:** {pal_html}", unsafe_allow_html=True)
+                st.markdown(f"**Dimensions:** `{t['width']}x{t['height']}` @ `{t['fps']} fps` • **Scenes:** `{t['num_scenes']}`")
+                st.markdown(f"**Modified:** `{t['date']}` • **Size:** `{t['size_kb']} KB` • **Version:** `{t['version']}`")
+                st.caption(t["description"])
+
+            with c_acts:
+                # Export zip
+                zip_path = mgr.export_template_zip(tname)
+                if os.path.exists(zip_path):
+                    with open(zip_path, "rb") as zf:
+                        st.download_button(f"📦 Export ZIP", zf, file_name=f"{tname}.zip", mime="application/zip", key=f"exp_{tname}", use_container_width=True)
+
+                # Duplicate
+                if st.button("📑 Duplicate", key=f"dup_{tname}", use_container_width=True):
+                    dup_name = mgr.duplicate_template(tname)
+                    st.success(f"Duplicated to `{dup_name}`!")
+                    st.rerun()
+
+                # Delete
+                if st.button("🗑️ Delete", key=f"del_{tname}", use_container_width=True):
+                    mgr.delete_template(tname)
+                    st.warning(f"Deleted template `{tname}`.")
+                    st.rerun()
 
             st.markdown("<hr style='border-color: rgba(255,255,255,0.06);'>", unsafe_allow_html=True)

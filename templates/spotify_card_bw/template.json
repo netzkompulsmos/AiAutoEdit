@@ -1,0 +1,156 @@
+{
+  "version": "2.0",
+  "name": "spotify_card_bw",
+  "description": "Landscape 16:9 minimalist frosted glass player card with real spectrum waveform and bold lyrics.",
+  "canvas": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30.0,
+    "duration_rule": "match_song"
+  },
+  "palette": {
+    "dominant": [
+      "#08080C",
+      "#00F0FF",
+      "#FFFFFF",
+      "#1E1E26",
+      "#808090"
+    ],
+    "accent": "#00F0FF",
+    "background": "#08080C",
+    "text": "#FFFFFF",
+    "secondary_text": "#A0A0B0"
+  },
+  "fields": {
+    "SONG_TITLE": {
+      "type": "text",
+      "label": "Song Title",
+      "default": "Golden Hour",
+      "description": "Track title"
+    },
+    "ARTIST": {
+      "type": "text",
+      "label": "Artist Name",
+      "default": "JVKE",
+      "description": "Artist name"
+    },
+    "EDITOR": {
+      "type": "text",
+      "label": "Editor",
+      "default": "@aesthetic",
+      "description": "Editor handle"
+    },
+    "PHOTO": {
+      "type": "image",
+      "label": "Cover Art",
+      "default": "sample_assets/sample_cover.jpg",
+      "description": "Cover art"
+    }
+  },
+  "camera": {
+    "zoom_trend": "in",
+    "zoom_amount": 1.1,
+    "tilt_strength": 4.0,
+    "pan_x": 0.0,
+    "pan_y": 0.0
+  },
+  "timeline": [
+    {
+      "name": "main_scene",
+      "start_pct": 0.0,
+      "end_pct": 1.0,
+      "layers": [
+        {
+          "id": "bg",
+          "type": "background",
+          "style": {
+            "kind": "blurred_photo",
+            "blur_radius": 50,
+            "brightness": 0.28,
+            "saturation": 1.1
+          }
+        },
+        {
+          "id": "card",
+          "type": "ui_block",
+          "style": {
+            "corner_radius": 24,
+            "opacity": 0.1
+          },
+          "reactions": {
+            "beat": {
+              "scale": 0.02,
+              "glow": 0.3
+            }
+          },
+          "x_pct": 0.3,
+          "y_pct": 0.5,
+          "w_pct": 0.38,
+          "h_pct": 0.65
+        },
+        {
+          "id": "cover",
+          "type": "image",
+          "field": "PHOTO",
+          "style": {
+            "corner_radius": 18,
+            "border_width": 2,
+            "border_color": "#FFFFFF"
+          },
+          "x_pct": 0.3,
+          "y_pct": 0.38,
+          "w_pct": 0.28,
+          "h_pct": 0.34
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "field": "SONG_TITLE",
+          "style": {
+            "font_size": 42,
+            "bold": true,
+            "color": "#FFFFFF",
+            "align": "center"
+          },
+          "x_pct": 0.3,
+          "y_pct": 0.6
+        },
+        {
+          "id": "artist",
+          "type": "text",
+          "field": "ARTIST",
+          "style": {
+            "font_size": 26,
+            "color": "#A0A0C0",
+            "align": "center"
+          },
+          "x_pct": 0.3,
+          "y_pct": 0.65
+        },
+        {
+          "id": "progress",
+          "type": "progress_bar",
+          "style": {
+            "height": 5
+          },
+          "x_pct": 0.3,
+          "y_pct": 0.72,
+          "w_pct": 0.32,
+          "h_pct": 0.02
+        },
+        {
+          "id": "lyrics_panel",
+          "type": "lyrics",
+          "style": {
+            "font_size": 52,
+            "color": "#FFFFFF"
+          },
+          "x_pct": 0.72,
+          "y_pct": 0.5,
+          "w_pct": 0.4,
+          "h_pct": 0.3
+        }
+      ]
+    }
+  ]
+}

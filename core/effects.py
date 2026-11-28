@@ -587,6 +587,60 @@ def draw_player_card(
         _draw_vector_controls(draw, ctrl_cx, ctrl_y, scale, accent_color)
 
 
+def draw_media_icons(draw: ImageDraw.ImageDraw, cx: int, cy: int, scale: float, accent: Tuple[int, int, int]):
+    """Public wrapper to draw playback icons."""
+    _draw_vector_controls(draw, cx, cy, scale, accent)
+
+
+def draw_waveform_bars(
+    canvas: Image.Image,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    spectrum_vals: List[float],
+    accent_color: Tuple[int, int, int],
+    num_bars: int = 44,
+    mirrored: bool = True,
+    glow_strength: float = 1.0
+) -> Image.Image:
+    """Draws rounded audio spectrum waveform bars with accent gradient."""
+    draw = ImageDraw.Draw(canvas)
+    total_w = max(10, width)
+    bar_w = max(2, int(total_w / (num_bars * 1.6)))
+    bar_gap = max(1, int(bar_w * 0.6))
+    actual_width = num_bars * (bar_w + bar_gap)
+    start_x = x + (total_w - actual_width) // 2
+    wave_center_y = y + height // 2
+    max_h = max(10, height)
+
+    for i in range(num_bars):
+        spec_idx = int((i / float(num_bars)) * len(spectrum_vals))
+        spec_idx = min(len(spectrum_vals) - 1, max(0, spec_idx))
+        val = spectrum_vals[spec_idx] if spectrum_vals else 0.2
+
+        if mirrored:
+            center_dist = abs(i - num_bars / 2.0) / (num_bars / 2.0)
+            bar_h = int(max_h * 0.15 + (val * max_h * 0.80) * (1.0 - 0.25 * center_dist))
+        else:
+            bar_h = int(max_h * 0.15 + val * max_h * 0.85)
+
+        bar_half_h = max(bar_w // 2, bar_h // 2)
+        bx = start_x + i * (bar_w + bar_gap)
+        by1 = wave_center_y - bar_half_h
+        by2 = wave_center_y + bar_half_h
+
+        t_ratio = i / float(num_bars)
+        bar_color = (
+            int(accent_color[0] * (0.85 + 0.15 * t_ratio)),
+            int(accent_color[1] * (0.90 + 0.10 * math.sin(t_ratio * math.pi))),
+            int(accent_color[2] * (0.85 + 0.15 * (1.0 - t_ratio)))
+        )
+        draw.rounded_rectangle([(bx, by1), (bx + bar_w, by2)], radius=bar_w // 2, fill=bar_color)
+
+    return canvas
+
+
 def _draw_vector_controls(draw: ImageDraw.ImageDraw, cx: int, cy: int, scale: float, accent: Tuple[int, int, int]):
     """Draws vector playback buttons: shuffle, rewind, play, forward, repeat."""
     icon_alpha = 190
@@ -678,6 +732,8 @@ def draw_lyric_lines(
 
         # Pure white sharp typography
         draw.text((cx, active_y), current_line, font=font, fill=text_color)
+
+    return canvas
 
 
 # ---------------------------------------------------------------------------

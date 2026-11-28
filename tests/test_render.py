@@ -39,26 +39,46 @@ class TestRenderEngine(unittest.TestCase):
 
     def test_lyrics_parsing(self):
         raw_text = """
-        [00:00.50] Into the dark
-        [00:01.20] Chasing the sparks
+        [00:00.50] [Placeholder line 1]
+        [00:01.20] [Placeholder line 2]
         """
         parsed = LyricsProcessor.parse_lyrics_text(raw_text, total_duration=2.0)
         self.assertEqual(len(parsed), 2)
-        self.assertEqual(parsed[0]["text"], "Into the dark")
-        self.assertEqual(parsed[1]["text"], "Chasing the sparks")
+        self.assertEqual(parsed[0]["text"], "[Placeholder line 1]")
+        self.assertEqual(parsed[1]["text"], "[Placeholder line 2]")
+
+    def test_lyrics_grouping_and_hallucination_cleaning(self):
+        # Test word grouping and hallucination suppression
+        dummy_lines = [
+            {"start": 1.0, "end": 2.0, "text": "Thanks for watching", "confidence": 0.9, "low_confidence": False},
+            {"start": 2.5, "end": 3.5, "text": "Test vocal line", "confidence": 0.85, "low_confidence": False},
+            {"start": 4.0, "end": 5.0, "text": "Repeated line", "confidence": 0.8, "low_confidence": False},
+            {"start": 5.2, "end": 6.0, "text": "Repeated line", "confidence": 0.8, "low_confidence": False},
+            {"start": 6.2, "end": 7.0, "text": "Repeated line", "confidence": 0.8, "low_confidence": False},
+            {"start": 7.2, "end": 8.0, "text": "Repeated line", "confidence": 0.8, "low_confidence": False},
+        ]
+        cleaned = LyricsProcessor._clean_hallucinations(dummy_lines)
+        texts = [x["text"] for x in cleaned]
+        # "Thanks for watching" should be stripped
+        self.assertNotIn("Thanks for watching", texts)
+        # 4th consecutive repetition should be dropped (max 3 allowed)
+        self.assertEqual(texts.count("Repeated line"), 3)
 
     def test_render_preview(self):
         tdata = {
             "name": "render_test",
-            "preset": "search_to_player_lyrics",
+            "preset": "search_results_lyrics",
             "format": {"width": 540, "height": 960, "fps": 24, "duration": 2.0},
-            "fields": {"SONG_TITLE": "Test Song", "ARTIST": "Test Artist"}
+            "fields": {"SONG_TITLE": "Test Track", "ARTIST": "Test Vocalist"}
         }
         engine = RenderEngine(tdata)
         out = engine.render(
             song_path=self.test_wav,
             photo_path=self.test_photo,
             output_path=self.test_out,
+            lyrics_data=[
+                {"start": 0.2, "end": 1.5, "text": "[Placeholder line 1]"}
+            ],
             preview_mode=True,
             preview_duration=1.0,
             fps=24.0
