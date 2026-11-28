@@ -1,0 +1,27 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Local configuration & secrets
+.env
+.streamlit/secrets.toml
+
+# Audio analysis cache
+.cache_audio/
+
+# Test artifacts
+test_fixtures/
+test_templates/
+
+# Video outputs
+*.mp4
+*.mkv
+*.mov
+sample_assets/output_e2e.mp4
+sample_assets/preview_e2e.mp4

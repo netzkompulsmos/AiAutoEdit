@@ -1,0 +1,77 @@
+{
+  "name": "tiktok_neon",
+  "format": {
+    "width": 540,
+    "height": 960,
+    "fps": 30.0,
+    "duration": 3.0,
+    "has_audio": true
+  },
+  "preset": "code_editor_lyrics",
+  "description": "Vertical 9:16 lyric edit video featuring a dynamic subtle camera sway, responsive beat zooms (ambient reactivity), and stylized typography with glowing accents.",
+  "palette": [
+    "#5B102E",
+    "#810F4B",
+    "#95870D",
+    "#80670E",
+    "#6A4A0B"
+  ],
+  "scenes": [
+    {
+      "start": 0.0,
+      "end": 0.5,
+      "avg_brightness": 0.15,
+      "type": "scene_1"
+    },
+    {
+      "start": 0.5,
+      "end": 1.0,
+      "avg_brightness": 0.18,
+      "type": "scene_2"
+    },
+    {
+      "start": 1.0,
+      "end": 1.5,
+      "avg_brightness": 0.22,
+      "type": "scene_3"
+    },
+    {
+      "start": 1.5,
+      "end": 2.0,
+      "avg_brightness": 0.3,
+      "type": "scene_4"
+    },
+    {
+      "start": 2.0,
+      "end": 3.0,
+      "avg_brightness": 0.44,
+      "type": "scene_5"
+    }
+  ],
+  "camera_motion": {
+    "zoom_trend": "subtle",
+    "pan_x": 0.004,
+    "pan_y": 0.0,
+    "radial_divergence": -0.004
+  },
+  "beat_reactions": {
+    "correlation": -0.507,
+    "visual_reactivity": "ambient"
+  },
+  "settings": {
+    "zoom_strength": 1.1,
+    "tilt_strength": 6.0,
+    "glow_intensity": 1.25,
+    "glitch_intensity": 0.8,
+    "font_size": 42
+  },
+  "fields": {
+    "SONG_TITLE": "Midnight Echoes",
+    "ARTIST": "Neon Horizon",
+    "EDITOR": "@aesthetic_vibes",
+    "SEARCH_TEXT": "Best late night vibes",
+    "HASHTAGS": "#music #fyp #lyrics #aesthetic",
+    "LIKES": "482.5K",
+    "WATERMARK": "tiktok/@aesthetic_vibes"
+  }
+}
