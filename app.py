@@ -15,6 +15,9 @@ import tempfile
 import streamlit as st
 from PIL import Image
 
+from core.ffmpeg_utils import ensure_ffmpeg_in_path
+ensure_ffmpeg_in_path()
+
 from core.ui_theme import THEMES, get_css, render_hero, render_glass_card
 from core.template_manager import TemplateManager, DEFAULT_FIELDS, DEFAULT_SETTINGS
 from core.video_analyzer import analyze_reference_video

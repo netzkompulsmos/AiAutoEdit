@@ -24,8 +24,12 @@ import cv2
 from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
 
+from core.ffmpeg_utils import ensure_ffmpeg_in_path
 from core.audio_analyzer import AudioAnalyzer
 from core.template_manager import TemplateManager, DEFAULT_FIELDS, DEFAULT_SETTINGS
+
+# Ensure FFmpeg/FFprobe binaries are available in PATH
+ensure_ffmpeg_in_path()
 
 # Load environment variables
 load_dotenv()

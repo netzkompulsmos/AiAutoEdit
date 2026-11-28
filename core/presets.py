@@ -1,18 +1,10 @@
 """
 Presets Module for Video Template Cloner.
-Defines the 3 ready presets built on the core building blocks:
-A. "code_editor_lyrics":
-   - Vertical 1080x1920 (9:16)
-   - IDE tabs, code-comment lyrics typing on a starry dark background
-   - Neon colors, line numbers, bottom IDE status bar
-B. "spotify_card_bw":
-   - Landscape 1920x1080 (16:9)
-   - Black & white black-hole/nebula background
-   - 3D floating player card with waveform, elapsed/remaining time, bold lyrics
-C. "search_to_player_lyrics":
-   - 4:5 portrait (1080x1350) or vertical (1080x1920)
-   - App-style search page intro with typing search bar
-   - Seamless zoom transition into floating player card, serif uppercase lyrics with ghost glitch
+Defines the 3 ready presets upgraded to Apple-level motion graphics aesthetic:
+A. "code_editor_lyrics": Vertical 9:16 (1080x1920), starry IDE tabs, syntax lyrics, audio spectrum.
+B. "spotify_card_bw": Landscape 16:9 (1920x1080), monochrome/silver glass card, FFT waveform, bold lyrics.
+C. "search_to_player_lyrics": Portrait (4:5 / 9:16), app search page zooming into glassmorphism player card,
+   mirrored spectrum waveform, serif uppercase lyrics, and beat sync.
 """
 
 import math
@@ -23,16 +15,20 @@ from typing import Dict, Any, Optional, Tuple, List
 
 from core.effects import (
     get_font,
+    extract_cover_palette,
+    ease_out_cubic,
+    ease_in_out_cubic,
+    ease_out_back,
+    create_photo_background,
+    draw_player_card,
+    draw_search_screen_intro,
+    draw_lyric_lines,
     apply_beat_zoom,
     apply_camera_sway,
     apply_glow_pulse,
     apply_rgb_split_glitch,
-    apply_film_grain_and_vignette,
-    draw_typing_text,
-    draw_lyric_lines,
-    draw_player_card,
-    draw_search_screen_intro,
-    create_photo_background
+    apply_color_grade,
+    apply_film_grain
 )
 
 
@@ -52,8 +48,17 @@ class BasePreset:
         self.template = template_data
         self.settings = template_data.get("settings", {})
         self.fields = template_data.get("fields", {})
-        self.palette = template_data.get("palette", ["#111111", "#1DB954", "#FFFFFF", "#333333", "#888888"])
-        self.accent_color = hex_to_rgb(self.palette[1] if len(self.palette) > 1 else "#1DB954")
+        self.palette = template_data.get("palette", ["#111111", "#00F0FF", "#FFFFFF", "#333333", "#888888"])
+        self.extracted_palette: Optional[Dict[str, Any]] = None
+
+    def get_palette_for_photo(self, photo_img: Optional[Image.Image]) -> Dict[str, Any]:
+        """Extracts or returns cached palette from the cover photo."""
+        if self.extracted_palette is None:
+            self.extracted_palette = extract_cover_palette(photo_img)
+            # If template has explicit vibrant accent override, allow it
+            if len(self.palette) > 1 and self.palette[1] not in ["#1DB954", "#303030", "#111111"]:
+                self.extracted_palette["accent"] = hex_to_rgb(self.palette[1])
+        return self.extracted_palette
 
     def render_frame(
         self,
@@ -68,7 +73,8 @@ class BasePreset:
         current_lyric: Optional[str],
         prev_lyric: Optional[str],
         lyric_progress: float,
-        waveform_vals: List[float]
+        waveform_vals: List[float],
+        beat_punch: float = 0.0
     ) -> np.ndarray:
         raise NotImplementedError
 
@@ -90,124 +96,113 @@ class CodeEditorLyricsPreset(BasePreset):
         current_lyric: Optional[str],
         prev_lyric: Optional[str],
         lyric_progress: float,
-        waveform_vals: List[float]
+        waveform_vals: List[float],
+        beat_punch: float = 0.0
     ) -> np.ndarray:
-        # 1. Base starry IDE canvas
-        canvas = Image.new("RGB", (width, height), (15, 17, 26))
+        scale = width / 1080.0
+        punch = max(beat_punch, beat_factor)
+
+        # 1. Base dark starry IDE canvas
+        canvas = Image.new("RGB", (width, height), (13, 15, 23))
         draw = ImageDraw.Draw(canvas)
 
         # Starry dark particles
         rng = np.random.default_rng(42)
-        star_x = rng.integers(0, width, size=75)
-        star_y = rng.integers(0, height, size=75)
+        star_x = rng.integers(0, width, size=80)
+        star_y = rng.integers(0, height, size=80)
         for sx, sy in zip(star_x, star_y):
-            twinkle = int(120 + 80 * math.sin(t * 3.0 + sx))
-            draw.ellipse([(sx, sy), (sx + 2, sy + 2)], fill=(twinkle, twinkle, twinkle + 30))
+            twinkle = int(120 + 80 * math.sin(t * 2.8 + sx))
+            draw.ellipse([(sx, sy), (sx + max(1, int(2 * scale)), sy + max(1, int(2 * scale)))], fill=(twinkle, twinkle, twinkle + 35))
 
         # 2. IDE Top Tab Bar
-        tab_h = 55
-        draw.rectangle([(0, 0), (width, tab_h)], fill=(22, 24, 35))
-        # Active tab
-        tab_w = 260
-        draw.rectangle([(20, 10), (20 + tab_w, tab_h)], fill=(30, 33, 48))
-        tab_font = get_font(size=20, mono=True)
-        draw.text((45, 18), "🎵 lyrics.py", font=tab_font, fill=(180, 210, 255))
-        # Tab close icon
-        draw.text((20 + tab_w - 30, 18), "×", font=tab_font, fill=(120, 130, 150))
-        # Inactive tab
-        draw.text((20 + tab_w + 30, 18), "config.json", font=tab_font, fill=(100, 110, 130))
+        tab_h = int(60 * scale)
+        draw.rectangle([(0, 0), (width, tab_h)], fill=(20, 22, 33))
+        tab_w = int(280 * scale)
+        draw.rectangle([(int(24 * scale), int(10 * scale)), (int(24 * scale) + tab_w, tab_h)], fill=(28, 32, 48))
+        tab_font = get_font(size=max(14, int(22 * scale)), mono=True)
+        draw.text((int(48 * scale), int(18 * scale)), "🎵 lyrics.py", font=tab_font, fill=(185, 215, 255))
+        draw.text((int(24 * scale) + tab_w - int(32 * scale), int(18 * scale)), "×", font=tab_font, fill=(130, 140, 160))
 
         # 3. Editor Gutter & Line Numbers
-        gutter_w = 70
-        draw.rectangle([(0, tab_h), (gutter_w, height - 40)], fill=(18, 20, 30))
-        line_num_font = get_font(size=22, mono=True)
+        gutter_w = int(75 * scale)
+        draw.rectangle([(0, tab_h), (gutter_w, height)], fill=(16, 18, 28))
+        line_font = get_font(size=max(14, int(20 * scale)), mono=True)
         for i in range(1, 24):
-            ly = tab_h + 30 + (i - 1) * 48
-            draw.text((20, ly), f"{i:02d}", font=line_num_font, fill=(70, 75, 95))
+            ly = tab_h + int(i * 38 * scale)
+            if ly < height - int(60 * scale):
+                draw.text((int(20 * scale), ly), f"{i:2d}", font=line_font, fill=(75, 82, 105))
 
-        # 4. Code Syntax Content & Metadata
-        code_font = get_font(size=24, mono=True)
-        content_x = gutter_w + 25
+        # 4. Code Syntax Content
+        code_font = get_font(size=max(16, int(24 * scale)), mono=True)
+        content_x = gutter_w + int(24 * scale)
 
-        # Code header lines
-        draw.text((content_x, tab_h + 30), "import", font=code_font, fill=(249, 123, 203))  # pink
-        draw.text((content_x + 95, tab_h + 30), "beat_drop, emotions", font=code_font, fill=(230, 230, 240))
-        
-        song_title = self.fields.get("SONG_TITLE", "Track Title")
-        artist = self.fields.get("ARTIST", "Artist")
-        editor = self.fields.get("EDITOR", "@editor")
+        code_lines = [
+            (f"# Track: {self.fields.get('SONG_TITLE', 'Track')}", (90, 160, 95)),
+            (f"# Artist: {self.fields.get('ARTIST', 'Artist')}", (90, 160, 95)),
+            ("import vibes, beat_sync", (220, 130, 200)),
+            ("from emotion import resonance", (220, 130, 200)),
+            ("", (0, 0, 0)),
+            ("def stream_lyrics():", (100, 200, 255)),
+            ("    \"\"\"Live audio-synchronized lyric render\"\"\"", (210, 180, 130)),
+        ]
 
-        draw.text((content_x, tab_h + 78), f"TRACK  = '{song_title}'", font=code_font, fill=(137, 221, 255))  # cyan
-        draw.text((content_x, tab_h + 126), f"ARTIST = '{artist}'", font=code_font, fill=(195, 232, 141))  # green
-        draw.text((content_x, tab_h + 174), f"EDITOR = '{editor}'", font=code_font, fill=(255, 203, 107))  # orange
-        draw.text((content_x, tab_h + 222), "# --- LIVE LYRIC STREAM ---", font=code_font, fill=(90, 100, 125))
+        for idx, (code_text, color) in enumerate(code_lines):
+            ly = tab_h + int((idx + 1) * 38 * scale)
+            draw.text((content_x, ly), code_text, font=code_font, fill=color)
 
-        # 5. Live Typing Lyric Line
-        lyric_y = tab_h + 320
-        lyric_font = get_font(size=self.settings.get("font_size", 42), bold=True, mono=True)
-
+        # 5. Active Lyric Line (Styled as Comment / Code String)
+        lyric_y = int(height * 0.46)
         if current_lyric:
-            display_str = f"> \"{current_lyric}\""
-            draw_typing_text(
-                draw=draw,
-                text=display_str,
-                font=lyric_font,
-                xy=(content_x, lyric_y),
-                progress=lyric_progress,
-                fill=(255, 255, 255),
-                caret=True,
-                t=t
-            )
+            active_str = f"    yield \"{current_lyric}\""
+            draw.text((content_x - int(10 * scale), lyric_y - int(36 * scale)), "# >>> NOW PLAYING <<<", font=code_font, fill=(0, 240, 255))
+            draw.text((content_x, lyric_y), active_str, font=get_font(size=max(20, int(30 * scale)), bold=True, mono=True), fill=(255, 255, 255))
 
-        # Ghost / previous line above
-        if prev_lyric and lyric_progress < 0.7:
-            ghost_font = get_font(size=30, mono=True)
-            prev_str = f"# \"{prev_lyric}\""
-            alpha = int(140 * (1.0 - lyric_progress / 0.7))
-            draw.text((content_x, lyric_y - 65), prev_str, font=ghost_font, fill=(100, 110, 135))
+        # 6. Audio Spectrum Monitor
+        viz_y = height - int(280 * scale)
+        viz_h = int(180 * scale)
+        draw.rounded_rectangle(
+            [(content_x, viz_y), (width - int(40 * scale), viz_y + viz_h)],
+            radius=int(14 * scale),
+            fill=(22, 25, 38),
+            outline=(55, 62, 85),
+            width=1
+        )
+        draw.text((content_x + int(20 * scale), viz_y + int(14 * scale)), "[AUDIO_SPECTRUM_MONITOR]", font=get_font(size=max(12, int(18 * scale)), mono=True), fill=(100, 210, 255))
 
-        # 6. Mini Visualizer Box inside IDE
-        viz_y = height - 260
-        viz_h = 160
-        draw.rounded_rectangle([(content_x, viz_y), (width - 40, viz_y + viz_h)], radius=12, fill=(24, 27, 40), outline=(50, 55, 75))
-        draw.text((content_x + 18, viz_y + 12), "[AUDIO_SPECTRUM_MONITOR]", font=get_font(size=18, mono=True), fill=(100, 200, 255))
-        
-        # Audio bars
-        bar_count = 32
-        avail_w = (width - 40 - content_x) - 40
-        b_w = max(4, avail_w // bar_count - 3)
+        # Mirrored FFT bars
+        bar_count = min(36, len(waveform_vals)) if waveform_vals else 32
+        avail_w = (width - int(40 * scale) - content_x) - int(40 * scale)
+        b_w = max(4, int(avail_w // bar_count - 3))
+        wave_mid = viz_y + viz_h - int(65 * scale)
+
         for b_i in range(bar_count):
-            val = waveform_vals[b_i % len(waveform_vals)] if waveform_vals else 0.4
-            bh = int(val * (viz_h - 60))
-            bx = content_x + 20 + b_i * (b_w + 3)
-            by1 = viz_y + viz_h - 20 - bh
-            by2 = viz_y + viz_h - 20
-            # Neon color
-            c_fill = (137, 221, 255) if b_i % 2 == 0 else (195, 232, 141)
-            draw.rounded_rectangle([(bx, by1), (bx + b_w, by2)], radius=2, fill=c_fill)
+            val = waveform_vals[b_i % len(waveform_vals)] if waveform_vals else 0.3
+            bh = int(val * (viz_h - int(70 * scale)) * 0.5)
+            bx = content_x + int(20 * scale) + b_i * (b_w + 3)
+            c_fill = (0, 240, 255) if b_i % 2 == 0 else (168, 85, 247)
+            draw.rounded_rectangle([(bx, wave_mid - bh), (bx + b_w, wave_mid + bh)], radius=2, fill=c_fill)
 
         # 7. IDE Bottom Status Bar
-        status_h = 36
-        draw.rectangle([(0, height - status_h), (width, height)], fill=(0, 122, 204))  # VS Code blue
-        status_font = get_font(size=18, mono=True)
-        draw.text((20, height - status_h + 8), f"main* | UTF-8 | Python 3.12 | Beats: {int(t*2)}", font=status_font, fill=(255, 255, 255))
-        draw.text((width - 180, height - status_h + 8), "Ln 18, Col 42", font=status_font, fill=(255, 255, 255))
+        status_h = int(40 * scale)
+        draw.rectangle([(0, height - status_h), (width, height)], fill=(0, 122, 204))
+        status_font = get_font(size=max(13, int(18 * scale)), mono=True)
+        draw.text((int(20 * scale), height - status_h + int(10 * scale)), f"main* | UTF-8 | Python 3.12 | Beat: {int(t*2)}", font=status_font, fill=(255, 255, 255))
 
-        # Convert to numpy for OpenCV filters
         frame_np = cv2.cvtColor(np.array(canvas), cv2.COLOR_RGB2BGR)
 
-        # Apply building blocks:
-        # Beat zoom
-        frame_np = apply_beat_zoom(frame_np, beat_factor, max_zoom=self.settings.get("zoom_strength", 1.15))
-        # Camera sway
-        frame_np = apply_camera_sway(frame_np, t, duration, max_tilt_deg=self.settings.get("tilt_strength", 5.0) * 0.5)
-        # Glow pulse
-        frame_np = apply_glow_pulse(frame_np, audio_loudness, intensity=self.settings.get("glow_intensity", 1.2))
-        # RGB split glitch on drop or beat hit
-        glitch_amt = self.settings.get("glitch_intensity", 1.0) * (0.8 if is_drop else (beat_factor * 0.5))
-        frame_np = apply_rgb_split_glitch(frame_np, glitch_amt)
-        # Film grain & vignette
-        frame_np = apply_film_grain_and_vignette(frame_np, t, grain_strength=0.06, vignette_strength=0.45)
+        # Effects
+        frame_np = apply_beat_zoom(frame_np, punch, max_zoom=1.04)
+        frame_np = apply_camera_sway(frame_np, t, duration, max_tilt_deg=2.5)
+        frame_np = apply_glow_pulse(frame_np, audio_loudness, beat_punch=punch, intensity=1.0)
+        if is_drop:
+            frame_np = apply_rgb_split_glitch(frame_np, 0.4)
+        frame_np = apply_color_grade(frame_np)
+        frame_np = apply_film_grain(frame_np, t, grain_strength=0.02)
+
+        # Ending fade
+        if t >= duration - 0.8:
+            fade = max(0.0, (duration - t) / 0.8)
+            frame_np = (frame_np.astype(np.float32) * fade).astype(np.uint8)
 
         return frame_np
 
@@ -229,44 +224,45 @@ class SpotifyCardBWPreset(BasePreset):
         current_lyric: Optional[str],
         prev_lyric: Optional[str],
         lyric_progress: float,
-        waveform_vals: List[float]
+        waveform_vals: List[float],
+        beat_punch: float = 0.0
     ) -> np.ndarray:
-        # 1. Black & White Black-Hole / Radial Nebula Background
-        if photo_img:
-            # Grayscale blurred background
-            bg_color = photo_img.convert("L").convert("RGB")
-            canvas = create_photo_background(bg_color, width, height, t, blur_radius=32, brightness=0.25)
-        else:
-            canvas = Image.new("RGB", (width, height), (10, 10, 10))
+        scale = width / 1920.0
+        punch = max(beat_punch, beat_factor)
+        card_w = min(1180, int(width * 0.65))
+        card_h = int(270 * scale)
+        card_x1 = (width - card_w) // 2
+        card_y1 = height - card_h - int(120 * scale)
+        card_x2 = card_x1 + card_w
+        card_y2 = card_y1 + card_h
 
-        # Add radial monochrome halo
-        draw = ImageDraw.Draw(canvas)
-        cx, cy = width // 2, height // 2
-        for r in range(450, 50, -50):
-            alpha = int(18 + 15 * math.sin(t * 1.5 + r * 0.01))
-            draw.ellipse([(cx - r, cy - r), (cx + r, cy + r)], outline=(alpha, alpha, alpha), width=3)
+        # 1. Deep Monochrome / Silver Background
+        accent_color = (235, 235, 245)
+        canvas = create_photo_background(
+            photo_img, width, height, t,
+            accent_color=accent_color,
+            card_center=((card_x1 + card_x2) // 2, (card_y1 + card_y2) // 2),
+            blur_radius=42,
+            brightness=0.30,
+            saturation=0.20  # Monochrome aesthetic
+        )
 
-        # 2. Centered Large Bold Monochrome Lyrics
-        lyric_font = get_font(size=self.settings.get("font_size", 54), bold=True)
+        # 2. Centered Large Bold Lyrics
+        lyric_font = get_font(size=max(28, int(self.settings.get("font_size", 54) * scale)), bold=True)
         draw_lyric_lines(
             canvas=canvas,
             current_line=current_lyric or "",
             prev_line=prev_lyric or "",
             line_progress=lyric_progress,
             font=lyric_font,
-            center_y=int(height * 0.28),
+            center_y=int(height * 0.32),
             frame_w=width,
-            text_color=(250, 250, 250)
+            text_color=(255, 255, 255),
+            accent_color=accent_color
         )
 
-        # 3. Floating 3D Player Card in Lower Third
-        card_w = min(1000, int(width * 0.65))
-        card_h = 240
-        card_x1 = (width - card_w) // 2
-        card_y1 = height - card_h - 100
-        card_x2 = card_x1 + card_w
-        card_y2 = card_y1 + card_h
-
+        # 3. Floating 3D Liquid Glass Player Card
+        intro_prog = min(1.0, t / 1.5)
         draw_player_card(
             canvas=canvas,
             photo_thumb=photo_img,
@@ -276,22 +272,28 @@ class SpotifyCardBWPreset(BasePreset):
             total_sec=duration,
             waveform_vals=waveform_vals,
             card_rect=(card_x1, card_y1, card_x2, card_y2),
-            accent_color=(220, 220, 220),  # Monochrome accent
+            accent_color=accent_color,
+            intro_progress=intro_prog,
+            beat_punch=punch,
+            light_sweep=punch if punch > 0.4 else 0.0,
             theme="monochrome"
         )
 
-        # Convert to numpy
         frame_np = cv2.cvtColor(np.array(canvas), cv2.COLOR_RGB2BGR)
 
         # Effects
-        frame_np = apply_beat_zoom(frame_np, beat_factor, max_zoom=self.settings.get("zoom_strength", 1.12))
-        frame_np = apply_camera_sway(frame_np, t, duration, max_tilt_deg=self.settings.get("tilt_strength", 6.0))
-        frame_np = apply_glow_pulse(frame_np, audio_loudness, intensity=self.settings.get("glow_intensity", 1.1))
-        
-        # Subtle chromatic glitch on drops
-        glitch_amt = self.settings.get("glitch_intensity", 1.0) * (0.9 if is_drop else 0.0)
-        frame_np = apply_rgb_split_glitch(frame_np, glitch_amt)
-        frame_np = apply_film_grain_and_vignette(frame_np, t, grain_strength=0.08, vignette_strength=0.65)
+        frame_np = apply_beat_zoom(frame_np, punch, max_zoom=1.03)
+        frame_np = apply_camera_sway(frame_np, t, duration, max_tilt_deg=2.5)
+        frame_np = apply_glow_pulse(frame_np, audio_loudness, beat_punch=punch, intensity=0.9)
+        if is_drop:
+            frame_np = apply_rgb_split_glitch(frame_np, 0.4)
+        frame_np = apply_color_grade(frame_np)
+        frame_np = apply_film_grain(frame_np, t, grain_strength=0.02)
+
+        # Ending fade
+        if t >= duration - 0.8:
+            fade = max(0.0, (duration - t) / 0.8)
+            frame_np = (frame_np.astype(np.float32) * fade).astype(np.uint8)
 
         return frame_np
 
@@ -313,62 +315,99 @@ class SearchToPlayerLyricsPreset(BasePreset):
         current_lyric: Optional[str],
         prev_lyric: Optional[str],
         lyric_progress: float,
-        waveform_vals: List[float]
+        waveform_vals: List[float],
+        beat_punch: float = 0.0
     ) -> np.ndarray:
-        intro_duration = 3.0
+        scale = width / 1080.0
+        punch = max(beat_punch, beat_factor)
+        palette_data = self.get_palette_for_photo(photo_img)
+        accent_color = palette_data["accent"]
 
+        intro_duration = 2.4
+
+        # -----------------------------------------------------------------------
+        # Phase 1: Search Screen Intro (0.0s to 2.4s)
+        # -----------------------------------------------------------------------
         if t < intro_duration:
-            # Intro Scene: Search Screen with typing search text
-            canvas = Image.new("RGB", (width, height), (14, 14, 18))
+            canvas = Image.new("RGB", (width, height), (13, 14, 18))
             search_query = self.fields.get("SEARCH_TEXT", "Best late night vibes")
-            typing_prog = min(1.0, t / (intro_duration * 0.75))
-            
+            typing_prog = min(1.0, t / (intro_duration * 0.65))
+
+            # Backdrop
+            photo_bg = create_photo_background(
+                photo_img, width, height, t,
+                accent_color=accent_color,
+                blur_radius=50,
+                brightness=0.20,
+                saturation=1.10
+            )
+
             draw_search_screen_intro(
                 canvas=canvas,
                 search_query=search_query,
                 typing_progress=typing_prog,
                 t=t,
-                accent_color=self.accent_color
+                accent_color=accent_color,
+                photo_bg=photo_bg
             )
 
-            # Zoom into the search screen as we transition into the player
             frame_np = cv2.cvtColor(np.array(canvas), cv2.COLOR_RGB2BGR)
-            if t > intro_duration * 0.7:
-                trans_prog = (t - intro_duration * 0.7) / (intro_duration * 0.3)
-                zoom_scale = 1.0 + (trans_prog ** 2) * 0.35
-                frame_np = apply_beat_zoom(frame_np, trans_prog, max_zoom=zoom_scale)
+
+            # Smooth zoom into player as we approach transition
+            if t > intro_duration * 0.65:
+                trans_t = (t - intro_duration * 0.65) / (intro_duration * 0.35)
+                zoom_scale = 1.0 + ease_out_cubic(trans_t) * 0.22
+                frame_np = apply_beat_zoom(frame_np, trans_t, max_zoom=zoom_scale)
+
+            frame_np = apply_color_grade(frame_np)
+            frame_np = apply_film_grain(frame_np, t, grain_strength=0.02)
             return frame_np
 
-        # Main Scene: Player Card + Serif Lyrics
-        # 1. Dark blurred photo background
-        if photo_img:
-            canvas = create_photo_background(photo_img, width, height, t, blur_radius=28, brightness=0.38)
-        else:
-            canvas = Image.new("RGB", (width, height), (18, 18, 24))
-
-        # 2. Player Card in Upper/Middle Area
-        card_w = min(width - 60, 680)
-        card_h = 230
+        # -----------------------------------------------------------------------
+        # Phase 2: Main Scene (Player Card + Lyrics) (2.4s to end)
+        # -----------------------------------------------------------------------
+        # Layout & Safe Area: keep inside y=250*scale and y=1500*scale
+        card_w = min(width - int(80 * scale), int(960 * scale))
+        card_h = int(280 * scale)
         card_x1 = (width - card_w) // 2
-        card_y1 = int(height * 0.16)
+        card_y1 = int(320 * scale)
         card_x2 = card_x1 + card_w
         card_y2 = card_y1 + card_h
+
+        # 1. Deep Blurred Saturated Background
+        canvas = create_photo_background(
+            photo_img, width, height, t,
+            accent_color=accent_color,
+            card_center=((card_x1 + card_x2) // 2, (card_y1 + card_y2) // 2),
+            blur_radius=42,
+            brightness=0.35,
+            saturation=1.25
+        )
+
+        # 2. Player Card Animation & Reveal
+        card_t = t - intro_duration
+        intro_progress = min(1.0, card_t / 1.2)
+        light_sweep = punch if punch > 0.4 else 0.0
 
         draw_player_card(
             canvas=canvas,
             photo_thumb=photo_img,
-            title=self.fields.get("SONG_TITLE", "Track Title"),
-            artist=self.fields.get("ARTIST", "Artist Name"),
+            title=self.fields.get("SONG_TITLE", "Midnight Echoes"),
+            artist=self.fields.get("ARTIST", "Neon Horizon"),
             current_sec=t,
             total_sec=duration,
             waveform_vals=waveform_vals,
             card_rect=(card_x1, card_y1, card_x2, card_y2),
-            accent_color=self.accent_color
+            accent_color=accent_color,
+            intro_progress=intro_progress,
+            beat_punch=punch,
+            light_sweep=light_sweep,
+            theme="glass"
         )
 
-        # 3. Serif Uppercase Lyrics with Ghost Effect
-        lyric_font = get_font(size=self.settings.get("font_size", 46), bold=True)
-        lyric_center_y = int(height * 0.62)
+        # 3. Lyrics: Safe zone below player card (y = card_y2 + 220*scale)
+        lyric_font = get_font(size=max(26, int(self.settings.get("font_size", 44) * scale)), bold=True)
+        lyric_center_y = min(int(height * 0.70), card_y2 + int(240 * scale))
 
         draw_lyric_lines(
             canvas=canvas,
@@ -379,28 +418,41 @@ class SearchToPlayerLyricsPreset(BasePreset):
             center_y=lyric_center_y,
             frame_w=width,
             text_color=(255, 255, 255),
-            accent_color=self.accent_color
+            accent_color=accent_color
         )
 
-        # 4. Watermark & Editor Tag at Bottom
+        # 4. Subtle Editor / Aesthetic Tag inside safe bottom area (y = 1480*scale)
         draw = ImageDraw.Draw(canvas)
-        editor_tag = self.fields.get("EDITOR", "@aesthetic")
-        tag_font = get_font(size=22, bold=False)
-        tag_box = tag_font.getbbox(editor_tag)
-        tag_w = tag_box[2] - tag_box[0]
-        draw.text(((width - tag_w) // 2, height - 80), editor_tag, font=tag_font, fill=(180, 180, 190, 180))
+        editor_tag = self.fields.get("EDITOR", "@aesthetic_vibes")
+        tag_font = get_font(size=max(14, int(22 * scale)), semibold=True)
+        tag_w = tag_font.getbbox(editor_tag)[2] - tag_font.getbbox(editor_tag)[0]
+        tag_y = min(height - int(100 * scale), int(1480 * scale))
+        draw.text(((width - tag_w) // 2, tag_y), editor_tag, font=tag_font, fill=(200, 205, 220, 160))
 
         frame_np = cv2.cvtColor(np.array(canvas), cv2.COLOR_RGB2BGR)
 
-        # Apply building blocks
-        frame_np = apply_beat_zoom(frame_np, beat_factor, max_zoom=self.settings.get("zoom_strength", 1.15))
-        frame_np = apply_camera_sway(frame_np, t, duration, max_tilt_deg=self.settings.get("tilt_strength", 6.0))
-        frame_np = apply_glow_pulse(frame_np, audio_loudness, intensity=self.settings.get("glow_intensity", 1.25))
-        
-        # RGB split glitch on beat hits and drops
-        glitch_val = self.settings.get("glitch_intensity", 1.0) * (1.0 if is_drop else (beat_factor * 0.45))
-        frame_np = apply_rgb_split_glitch(frame_np, glitch_val)
-        frame_np = apply_film_grain_and_vignette(frame_np, t, grain_strength=0.07, vignette_strength=0.55)
+        # Post-Processing:
+        # Beat zoom punch (2-4%)
+        frame_np = apply_beat_zoom(frame_np, punch, max_zoom=1.035)
+        # 3D tilt & floating sway
+        frame_np = apply_camera_sway(frame_np, t, duration, max_tilt_deg=2.5)
+        # Loudness & beat reactive glow bloom
+        frame_np = apply_glow_pulse(frame_np, audio_loudness, beat_punch=punch, intensity=1.0)
+
+        # Drop chromatic flash
+        if is_drop:
+            frame_np = apply_rgb_split_glitch(frame_np, 0.45)
+
+        # Color grading: S-curve contrast, lifted blacks, soft highlight bloom
+        frame_np = apply_color_grade(frame_np)
+
+        # Subtle film grain (masked away from text)
+        frame_np = apply_film_grain(frame_np, t, grain_strength=0.02)
+
+        # Ending fade out visuals over last 0.8s
+        if t >= duration - 0.8:
+            fade = max(0.0, (duration - t) / 0.8)
+            frame_np = (frame_np.astype(np.float32) * fade).astype(np.uint8)
 
         return frame_np
 

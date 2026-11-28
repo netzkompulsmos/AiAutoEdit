@@ -1,0 +1,32 @@
+{
+  "name": "player_edit",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30.0,
+    "duration": 6.5,
+    "has_audio": true
+  },
+  "preset": "search_to_player_lyrics",
+  "description": "TikTok lyric edit with search intro, player card, audio waveform, and lyrics.",
+  "palette": [
+    "#111111",
+    "#1DB954",
+    "#FFFFFF",
+    "#333333",
+    "#888888"
+  ],
+  "settings": {
+    "zoom_strength": 1.15,
+    "tilt_strength": 6.0,
+    "glow_intensity": 1.25,
+    "glitch_intensity": 1.0,
+    "font_size": 46
+  },
+  "fields": {
+    "SONG_TITLE": "Midnight Echoes",
+    "ARTIST": "Neon Horizon",
+    "EDITOR": "@aesthetic_vibes",
+    "SEARCH_TEXT": "Best late night vibes"
+  }
+}

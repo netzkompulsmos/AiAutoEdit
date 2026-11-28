@@ -18,6 +18,9 @@ env/
 # Test artifacts
 test_fixtures/
 test_templates/
+inspect_frames/
+verify_frames/
+templates/test_analysis_verification/
 
 # Video outputs
 *.mp4

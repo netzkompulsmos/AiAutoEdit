@@ -7,7 +7,7 @@
     "duration": 59.0,
     "has_audio": true
   },
-  "preset": "spotify_card_bw",
+  "preset": "code_editor_lyrics",
   "description": "Vertical 9:16 lyric edit video featuring a dynamic out camera sway, responsive beat zooms (ambient reactivity), and stylized typography with glowing accents.",
   "palette": [
     "#141414",
@@ -35,7 +35,7 @@
     "visual_reactivity": "ambient"
   },
   "settings": {
-    "zoom_strength": 1.32,
+    "zoom_strength": 1.1,
     "tilt_strength": 6.0,
     "glow_intensity": 1.25,
     "glitch_intensity": 0.8,
@@ -48,6 +48,6 @@
     "SEARCH_TEXT": "Best late night vibes",
     "HASHTAGS": "#music #fyp #lyrics #aesthetic",
     "LIKES": "482.5K",
-    "WATERMARK": "tiktok/@nythnogirlfreind"
+    "WATERMARK": "tiktok/@aesthetic_vibes"
   }
 }
