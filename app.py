@@ -32,6 +32,7 @@ from core.verify import round_trip_verify
 from core.render import TemplateRenderer
 from core.render_engine import RenderEngine
 from core.lyrics_processor import LyricsProcessor, COPYRIGHT_WARNING
+from core.prompt_director import PromptDirector, PROMPT_PRESETS
 
 st.set_page_config(
     page_title="Video Template Cloner Studio",
@@ -92,6 +93,7 @@ with st.sidebar:
         "Navigation",
         [
             "🏠 Studio Overview",
+            "🪄 AI Prompt-to-Video",
             "🔍 Video Analysis Lab",
             "🎛️ Edit Template & Layers",
             "🔬 Fidelity Verification Lab",
@@ -150,10 +152,236 @@ if page_choice == "🏠 Studio Overview":
     st.markdown("<br>", unsafe_allow_html=True)
     st.subheader("🚀 Quick Start Workflow")
     st.markdown("""
-    1. **Analyze Video**: Drop in a reference edit. The engine measures cuts, colors, camera motion, and detects text regions with OCR to save a reusable `template.json`.
-    2. **Edit & Verify**: Inspect side-by-side with the reference, tweak layer parameters with a live time slider, and run the SSIM Auto-Fix loop.
-    3. **Render Lounge**: Select the template, upload a new song + photo, transcribe lyrics automatically, and render high-fidelity videos.
+    1. **Prompt to Video (New!)**: No reference video? Just type a prompt, drop in your song and cover image, and render instantly.
+    2. **Analyze Video**: Drop in a reference edit. The engine measures cuts, colors, camera motion, and detects text regions with OCR to save a reusable `template.json`.
+    3. **Edit & Verify**: Inspect side-by-side with the reference, tweak layer parameters with a live time slider, and run the SSIM Auto-Fix loop.
+    4. **Render Lounge**: Select the template, upload a new song + photo, transcribe lyrics automatically, and render high-fidelity videos.
     """)
+
+
+# ============================================================================
+# PAGE: AI PROMPT-TO-VIDEO
+# ============================================================================
+elif page_choice == "🪄 AI Prompt-to-Video":
+    st.markdown(render_hero(
+        title="AI Creative Prompt Director",
+        subtitle="No reference video needed! Describe the visual mood, colors, and rhythm. The AI engine auto-tunes 3D camera physics, beat zooms, glitch effects, and layouts.",
+        badge="PROMPT DIRECTOR"
+    ), unsafe_allow_html=True)
+
+    # 1. Quick Inspo Chips
+    st.markdown("#### 💡 Quick Prompt Inspiration")
+    inspo_cols = st.columns(len(PROMPT_PRESETS))
+    for idx, (p_name, p_data) in enumerate(PROMPT_PRESETS.items()):
+        with inspo_cols[idx]:
+            if st.button(p_name, key=f"inspo_btn_{idx}", use_container_width=True):
+                st.session_state["prompt_input_text"] = p_data["prompt"]
+
+    default_prompt_val = st.session_state.get(
+        "prompt_input_text",
+        "Cyberpunk neon night aesthetic, aggressive beat zoom punch, glowing cyan and hot magenta bloom, heavy chromatic glitch on drops."
+    )
+
+    user_prompt = st.text_area(
+        "Creative Visual Prompt",
+        value=default_prompt_val,
+        height=100,
+        placeholder="E.g., Vintage 90s VHS lo-fi tape with warm amber glow, gentle 3D sway tilt, and starry rain particles...",
+        help="Type any aesthetic description. The AI engine translates it into physics, colors, and layouts."
+    )
+
+    # Parse Prompt
+    parsed_config = PromptDirector.parse_prompt(user_prompt, base_template_name="prompt_directed")
+
+    # Real-Time Visual Feedback Card
+    st.markdown("""
+    <div class="apple-card">
+        <div style="font-weight: 700; color: #FFF; margin-bottom: 8px;">✨ Generated Visual Parameters:</div>
+    """, unsafe_allow_html=True)
+
+    g1, g2, g3, g4, g5 = st.columns(5)
+    g1.metric("Preset Layout", parsed_config["preset"])
+    g2.metric("Zoom Scale", f"{parsed_config['settings']['zoom_strength']}x")
+    g3.metric("3D Tilt", f"{parsed_config['settings']['tilt_strength']}°")
+    g4.metric("Glow Bloom", f"{parsed_config['settings']['glow_intensity']}")
+    g5.metric("RGB Glitch", f"{parsed_config['settings']['glitch_intensity']}")
+
+    # Palette
+    st.markdown("##### 🎨 AI Palette")
+    pal_cols = st.columns(len(parsed_config["palette"]))
+    for i, hex_c in enumerate(parsed_config["palette"]):
+        with pal_cols[i]:
+            st.markdown(f"""
+            <div style="background-color: {hex_c}; height: 42px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2);
+                        display: flex; align-items: center; justify-content: center; color: #FFF; font-weight: 700; font-size: 0.78rem; text-shadow: 0 1px 2px #000;">
+                {hex_c}
+            </div>
+            """, unsafe_allow_html=True)
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown("### 🎬 Media & Details")
+
+    col_m1, col_m2 = st.columns([1, 1], gap="large")
+
+    with col_m1:
+        prompt_song = st.file_uploader("Upload Song Audio (MP3, WAV, M4A, FLAC)", type=["mp3", "wav", "m4a", "flac", "ogg"], key="prompt_song_up")
+        prompt_photo = st.file_uploader("Upload Background / Cover Photo (JPG, PNG)", type=["jpg", "jpeg", "png"], key="prompt_photo_up")
+
+        prompt_res = st.radio(
+            "Export Dimensions",
+            [
+                "📱 Vertical 9:16 (1080x1920) • TikTok / Reels",
+                "🖥️ Landscape 16:9 (1920x1080) • YouTube / Desktop",
+                "🖼️ Portrait 4:5 (1080x1350) • Instagram Feed"
+            ],
+            key="prompt_res_select"
+        )
+        res_map = {
+            "📱 Vertical 9:16 (1080x1920) • TikTok / Reels": (1080, 1920),
+            "🖥️ Landscape 16:9 (1920x1080) • YouTube / Desktop": (1920, 1080),
+            "🖼️ Portrait 4:5 (1080x1350) • Instagram Feed": (1080, 1350)
+        }
+        target_dims = res_map[prompt_res]
+
+    with col_m2:
+        st.markdown("##### ✏️ Metadata Placeholders")
+        f1, f2 = st.columns(2)
+        with f1:
+            p_title = st.text_input("Song Title", value="Neon Horizon", key="prompt_title")
+            p_editor = st.text_input("Editor Handle", value="@aesthetic_director", key="prompt_editor")
+        with f2:
+            p_artist = st.text_input("Artist", value="Cyber Beats", key="prompt_artist")
+            p_search = st.text_input("Search Text", value=user_prompt[:30], key="prompt_search")
+
+        p_fields = {
+            "SONG_TITLE": p_title,
+            "ARTIST": p_artist,
+            "EDITOR": p_editor,
+            "SEARCH_TEXT": p_search,
+            "HASHTAGS": "#ai #fyp #beats #lyrics",
+            "LIKES": "850K",
+            "WATERMARK": f"tiktok/{p_editor}"
+        }
+
+        st.markdown("##### 📜 Lyrics Timeline")
+        p_lyrics_text = st.text_area(
+            "Lyrics",
+            value="2.0 | Neon lights shining in the dark\n6.0 | Running through the night\n10.5 | The bass hits right now\n15.0 | Fading into the digital dawn",
+            height=110,
+            key="prompt_lyrics_input"
+        )
+
+    st.markdown("<br><hr style='border-color: rgba(255,255,255,0.08);'>", unsafe_allow_html=True)
+
+    col_btn_a, col_btn_b, col_btn_c = st.columns([1, 1, 1], gap="medium")
+    with col_btn_a:
+        p_preview_btn = st.button("⚡ Fast 5-Second Preview", type="secondary", use_container_width=True, key="prompt_prev_btn")
+    with col_btn_b:
+        p_render_btn = st.button("🎬 Render Full Video", type="primary", use_container_width=True, key="prompt_full_btn")
+    with col_btn_c:
+        p_save_btn = st.button("💾 Save as Reusable Template", use_container_width=True, key="prompt_save_btn")
+
+    if p_save_btn:
+        save_name = re.sub(r'[^a-zA-Z0-9_]', '_', p_title.lower()).strip('_') or "prompt_template"
+        parsed_config["name"] = save_name
+        parsed_config["fields"] = p_fields
+        mgr.save_template(save_name, parsed_config)
+        st.success(f"💾 Template saved as `templates/{save_name}/template.json`! You can also find it in the Library.")
+
+    p_prog_bar = st.progress(0.0)
+    p_status_box = st.empty()
+
+    if (p_preview_btn or p_render_btn) and prompt_song:
+        audio_suffix = os.path.splitext(prompt_song.name)[1] or ".mp3"
+        with tempfile.NamedTemporaryFile(delete=False, suffix=audio_suffix) as tmp_audio:
+            tmp_audio.write(prompt_song.read())
+            temp_audio_path = tmp_audio.name
+
+        temp_photo_path = None
+        if prompt_photo:
+            photo_suffix = os.path.splitext(prompt_photo.name)[1] or ".jpg"
+            with tempfile.NamedTemporaryFile(delete=False, suffix=photo_suffix) as tmp_p:
+                tmp_p.write(prompt_photo.read())
+                temp_photo_path = tmp_p.name
+
+        parsed_lyrics = LyricsProcessor.parse_lyrics_text(p_lyrics_text)
+
+        mode_prefix = "prompt_preview" if p_preview_btn else "prompt_final"
+        out_filename = f"{mode_prefix}_{int(time.time())}.mp4"
+        out_filepath = os.path.abspath(out_filename)
+
+        def update_prompt_progress(cur, total, pct, eta):
+            p_prog_bar.progress(min(1.0, cur / total))
+            p_status_box.markdown(f"""
+            <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 10px 16px; margin-top: 10px; display:flex; justify-content:space-between; align-items:center;">
+                <span style="color:#FFF; font-weight:600;">Rendering from Prompt: {pct:.1f}% ({cur}/{total} frames)</span>
+                <span class="apple-pill">ETA: {eta}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+        try:
+            engine = RenderEngine(parsed_config)
+            engine.render(
+                song_path=temp_audio_path,
+                photo_path=temp_photo_path,
+                output_path=out_filepath,
+                lyrics_data=parsed_lyrics,
+                field_overrides=p_fields,
+                custom_resolution=target_dims,
+                preview_mode=p_preview_btn,
+                preview_duration=5.0,
+                progress_callback=update_prompt_progress
+            )
+            p_prog_bar.progress(1.0)
+            p_status_box.success("🎉 Video successfully generated from creative prompt!")
+
+            st.markdown("<br>", unsafe_allow_html=True)
+            st.subheader("📺 Generated Video Player")
+            st.video(out_filepath)
+
+            with open(out_filepath, "rb") as f:
+                st.download_button(
+                    label="⬇️ Download Generated MP4",
+                    data=f,
+                    file_name=os.path.basename(out_filepath),
+                    mime="video/mp4",
+                    use_container_width=True
+                )
+        except Exception as e:
+            st.error(f"Render failed: {e}")
+        finally:
+            if os.path.exists(temp_audio_path):
+                try:
+                    os.remove(temp_audio_path)
+                except OSError:
+                    pass
+            if temp_photo_path and os.path.exists(temp_photo_path):
+                try:
+                    os.remove(temp_photo_path)
+                except OSError:
+                    pass
+    elif (p_preview_btn or p_render_btn) and not prompt_song:
+        sample_song_path = "sample_assets/sample_song.wav"
+        sample_photo_path = "sample_assets/sample_cover.jpg"
+        if os.path.exists(sample_song_path):
+            st.info("ℹ️ No song uploaded. Click below to test with sample audio & photo:")
+            if st.button("⚡ Test with Sample Track"):
+                parsed_lyrics = LyricsProcessor.parse_lyrics_text(p_lyrics_text)
+                out_filepath = os.path.abspath(f"sample_prompt_export_{int(time.time())}.mp4")
+                engine = RenderEngine(parsed_config)
+                engine.render(
+                    song_path=sample_song_path,
+                    photo_path=sample_photo_path,
+                    output_path=out_filepath,
+                    lyrics_data=parsed_lyrics,
+                    field_overrides=p_fields,
+                    preview_mode=True,
+                    preview_duration=3.0
+                )
+                st.video(out_filepath)
+        else:
+            st.error("Please upload an audio song file first.")
 
 
 # ============================================================================

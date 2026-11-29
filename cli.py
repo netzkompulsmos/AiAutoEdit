@@ -31,7 +31,9 @@ from core.template_manager import TemplateManager, DEFAULT_SETTINGS, DEFAULT_FIE
 from core.analyze import analyze_reference_video
 from core.verify import round_trip_verify
 from core.render import TemplateRenderer
+from core.render_engine import RenderEngine
 from core.lyrics_processor import LyricsProcessor, COPYRIGHT_WARNING
+from core.prompt_director import PromptDirector, PROMPT_PRESETS
 
 
 def parse_set_args(set_args: list) -> Dict[str, str]:
@@ -324,6 +326,65 @@ def cmd_render(args):
         sys.exit(1)
 
 
+def cmd_prompt_render(args):
+    """Generates a video directly from a natural language prompt."""
+    prompt_text = args.prompt
+    song_path = args.song
+    if not os.path.exists(song_path):
+        print(f"Error: Song audio file not found: {song_path}")
+        sys.exit(1)
+
+    photo_path = args.photo
+    if photo_path and not os.path.exists(photo_path):
+        print(f"Warning: Photo '{photo_path}' not found. Using default dark background.")
+        photo_path = None
+
+    out_path = args.out or "output_prompt_directed.mp4"
+
+    print("\n" + "=" * 65)
+    print("  AI PROMPT DIRECTOR - GENERATING VIDEO FROM PROMPT")
+    print(f"  {COPYRIGHT_WARNING}")
+    print("=" * 65)
+    print(f" Prompt        : {prompt_text}")
+
+    tdata = PromptDirector.parse_prompt(prompt_text, base_template_name="prompt_directed")
+    print(f" Mapped Preset : {tdata['preset']}")
+    print(f" Palette       : {', '.join(tdata['palette'])}")
+    print(f" Physics       : Zoom: {tdata['settings']['zoom_strength']}, Tilt: {tdata['settings']['tilt_strength']}°, Glow: {tdata['settings']['glow_intensity']}, Glitch: {tdata['settings']['glitch_intensity']}")
+
+    field_overrides = parse_set_args(args.set)
+
+    lyrics_data = []
+    if args.lyrics and os.path.exists(args.lyrics):
+        lyrics_data = LyricsProcessor.parse_lyrics_file(args.lyrics)
+        print(f" Loaded {len(lyrics_data)} lyric lines from {args.lyrics}")
+
+    engine = RenderEngine(tdata)
+
+    def print_progress(cur, total, pct, eta):
+        bar_len = 30
+        filled = int(bar_len * (cur / total))
+        bar = "█" * filled + "-" * (bar_len - filled)
+        sys.stdout.write(f"\r  [{bar}] {pct:5.1f}% | Frame {cur}/{total} | ETA: {eta} ")
+        sys.stdout.flush()
+
+    try:
+        engine.render(
+            song_path=song_path,
+            photo_path=photo_path,
+            output_path=out_path,
+            lyrics_data=lyrics_data,
+            field_overrides=field_overrides,
+            fps=args.fps,
+            preview_mode=args.preview,
+            progress_callback=print_progress
+        )
+        print(f"\n\nRender successfully finished! Video saved to: {out_path}\n")
+    except Exception as e:
+        print(f"\n\nError during rendering: {e}")
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Video Template Cloner (v2.0) - Declarative Template System & Render Engine"
@@ -388,6 +449,18 @@ def main():
     p_render.add_argument("--preview", action="store_true", help="Render 5-second quick preview")
     p_render.add_argument("--set", nargs="+", help="Field overrides in KEY=VALUE format (e.g. SONG_TITLE='My Song')")
     p_render.set_defaults(func=cmd_render)
+
+    # 6. Prompt-Render subcommand
+    p_prompt = subparsers.add_parser("prompt-render", help="Render video directly from an AI prompt (no reference video needed)")
+    p_prompt.add_argument("--prompt", required=True, help="Creative prompt describing video visual style, mood, and pace")
+    p_prompt.add_argument("--song", required=True, help="Path to song audio file (mp3, wav, m4a, etc.)")
+    p_prompt.add_argument("--photo", help="Path to background/cover photo (jpg, png)")
+    p_prompt.add_argument("--lyrics", help="Path to lyrics text file")
+    p_prompt.add_argument("--out", help="Output file path")
+    p_prompt.add_argument("--fps", type=float, default=30.0, help="Video frames per second (default: 30)")
+    p_prompt.add_argument("--preview", action="store_true", help="Render 5-second quick preview")
+    p_prompt.add_argument("--set", nargs="+", help="Field overrides in KEY=VALUE format")
+    p_prompt.set_defaults(func=cmd_prompt_render)
 
     args = parser.parse_args()
     args.func(args)
